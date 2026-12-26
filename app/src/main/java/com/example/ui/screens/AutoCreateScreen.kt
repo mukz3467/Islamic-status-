@@ -26,10 +26,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.PlayCircleOutline
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,31 +39,36 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.sp
 import com.example.data.model.AmbientSound
-import com.example.data.model.AnimationStyle
+import com.example.data.model.BackgroundCategory
 import com.example.data.model.BackgroundScene
 import com.example.data.model.ContentCategory
-import com.example.data.model.FontChoice
-import com.example.data.model.LanguageMode
-import com.example.data.model.TextStylePreset
+import com.example.data.model.SceneMood
+import com.example.data.model.TypographyPreset
 import com.example.ui.AutoCreateConfig
-import com.example.ui.components.ProceduralSceneThumbnail
 import com.example.ui.theme.ChampagneGold
-import com.example.ui.theme.EmeraldBorder
-import com.example.ui.theme.EmeraldSurface
-import com.example.ui.theme.EmeraldSurfaceElevated
+import com.example.ui.theme.EmeraldAccent
+import com.example.ui.theme.EmeraldMuted
 import com.example.ui.theme.GoldContainer
-import com.example.ui.theme.IvoryText
-import com.example.ui.theme.ObsidianNight
-import com.example.ui.theme.SageMuted
-import com.example.ui.theme.SoftGold
+import com.example.ui.theme.NastaliqUrduFontFamily
+import com.example.ui.theme.StudioBlack
+import com.example.ui.theme.StudioDivider
+import com.example.ui.theme.StudioPanel
+import com.example.ui.theme.StudioPanelElevated
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
 
 @Composable
 fun AutoCreateScreen(
@@ -77,8 +81,16 @@ fun AutoCreateScreen(
 ) {
     BackHandler(onBack = onBack)
 
+    val filteredScenes = if (config.backgroundCategory == BackgroundCategory.ALL) {
+        scenes
+    } else {
+        scenes.filter { it.category == config.backgroundCategory }.ifEmpty { scenes }
+    }
+
     Box(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(StudioBlack),
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
@@ -91,90 +103,140 @@ fun AutoCreateScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.testTag("auto_back_button")) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = IvoryText)
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.testTag("auto_back_button")
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = TextPrimary
+                    )
                 }
                 Column {
-                    Text("Auto Create Studio", style = MaterialTheme.typography.headlineMedium, color = SoftGold)
-                    Text("One-tap cinematic Islamic videos", style = MaterialTheme.typography.bodySmall, color = SageMuted)
+                    Text(
+                        "Auto Create",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                    Text(
+                        "Generate a complete 9:16 Islamic draft offline",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
                 }
             }
 
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                // Summary Banner
+                // Concise studio summary card
                 item {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = GoldContainer.copy(alpha = 0.65f),
-                        border = BorderStroke(1.dp, ChampagneGold.copy(alpha = 0.45f))
+                        shape = RoundedCornerShape(14.dp),
+                        color = StudioPanel,
+                        border = BorderStroke(1.dp, StudioDivider)
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
+                                .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                Icons.Outlined.AutoAwesome,
-                                contentDescription = null,
-                                tint = ChampagneGold,
-                                modifier = Modifier.size(30.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(GoldContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Outlined.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = ChampagneGold,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                             Spacer(Modifier.width(12.dp))
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    "Smart Composition Engine",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = SoftGold
+                                    "Smart Multi-Track Composer",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = TextPrimary
                                 )
                                 Text(
-                                    "Selects a verified verse or Hadith, pairs a matching mood scene, styles Arabic & translation, adds sound, and builds a 9:16 video.",
+                                    "Pairs verified Urdu translations (Quran Ki Ayat, Sahih Bukhari, Sahih Muslim) with background footage, Noto Nastaliq typography, animations, and ambient audio.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = IvoryText.copy(alpha = 0.85f)
+                                    color = TextSecondary
                                 )
                             }
                         }
                     }
                 }
 
-                // 1. Content Category
+                // 1. Content Category (Strictly 3 Urdu-only sources)
                 item {
-                    SectionLabel("Content Source")
+                    SectionLabel("Urdu Content Source")
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ContentCategory.entries.forEach { cat ->
+                                val selected = config.category == cat
+                                Surface(
+                                    onClick = { onUpdateConfig { it.copy(category = cat) } },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (selected) EmeraldMuted else StudioPanelElevated,
+                                    border = BorderStroke(1.dp, if (selected) EmeraldAccent else StudioDivider),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp)) {
+                                        Text(
+                                            text = cat.displayName,
+                                            style = TextStyle(
+                                                fontFamily = NastaliqUrduFontFamily,
+                                                fontSize = 13.sp,
+                                                lineHeight = 24.sp,
+                                                color = if (selected) TextPrimary else TextSecondary,
+                                                textDirection = TextDirection.Rtl
+                                            ),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2. Mood / Tone
+                item {
+                    SectionLabel("Mood & Atmosphere")
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(ContentCategory.entries) { cat ->
-                            ChoiceChip(
-                                label = cat.displayName,
-                                selected = config.category == cat,
-                                onClick = { onUpdateConfig { it.copy(category = cat) } }
+                        items(SceneMood.entries) { mood ->
+                            StudioChip(
+                                label = mood.displayName,
+                                selected = config.mood == mood,
+                                onClick = { onUpdateConfig { it.copy(mood = mood) } }
                             )
                         }
                     }
                 }
 
-                // 2. Language
+                // 4. Duration
                 item {
-                    SectionLabel("Language Layout")
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(LanguageMode.entries) { mode ->
-                            ChoiceChip(
-                                label = mode.displayName,
-                                selected = config.languageMode == mode,
-                                onClick = { onUpdateConfig { it.copy(languageMode = mode) } }
-                            )
-                        }
-                    }
-                }
-
-                // 3. Duration
-                item {
-                    SectionLabel("Video Duration")
+                    SectionLabel("Duration")
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -183,19 +245,20 @@ fun AutoCreateScreen(
                             val selected = config.durationSeconds == sec
                             Surface(
                                 onClick = { onUpdateConfig { it.copy(durationSeconds = sec) } },
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (selected) ChampagneGold else EmeraldSurface,
-                                border = BorderStroke(1.dp, if (selected) ChampagneGold else EmeraldBorder),
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (selected) EmeraldMuted else StudioPanel,
+                                border = BorderStroke(1.dp, if (selected) EmeraldAccent else StudioDivider),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
+                                    .testTag("auto_duration_${sec}s")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
                                         text = "${sec}s",
                                         style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (selected) ObsidianNight else IvoryText
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) TextPrimary else TextSecondary
                                     )
                                 }
                             }
@@ -203,17 +266,49 @@ fun AutoCreateScreen(
                     }
                 }
 
-                // 4. Background Video / Scene
+                // 5. Background Scene Category + Picker
                 item {
-                    SectionLabel("Background Scene")
+                    SectionLabel("Background Video")
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(bottom = 10.dp)
+                    ) {
+                        items(
+                            listOf(
+                                BackgroundCategory.ALL,
+                                BackgroundCategory.MAKKAH,
+                                BackgroundCategory.MADINAH,
+                                BackgroundCategory.WATERFALLS,
+                                BackgroundCategory.OCEAN,
+                                BackgroundCategory.RAIN,
+                                BackgroundCategory.MOUNTAINS,
+                                BackgroundCategory.NIGHT_SKY,
+                                BackgroundCategory.IMPORTED
+                            )
+                        ) { bgCat ->
+                            StudioChip(
+                                label = bgCat.displayName,
+                                selected = config.backgroundCategory == bgCat,
+                                onClick = {
+                                    onUpdateConfig {
+                                        it.copy(backgroundCategory = bgCat, backgroundId = null)
+                                    }
+                                }
+                            )
+                        }
+                    }
+
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         item {
                             val selected = config.backgroundId == null
                             Surface(
                                 onClick = { onUpdateConfig { it.copy(backgroundId = null) } },
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (selected) GoldContainer else EmeraldSurface,
-                                border = BorderStroke(1.5.dp, if (selected) ChampagneGold else EmeraldBorder),
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) EmeraldMuted else StudioPanel,
+                                border = BorderStroke(
+                                    width = if (selected) 1.6.dp else 1.dp,
+                                    color = if (selected) EmeraldAccent else StudioDivider
+                                ),
                                 modifier = Modifier
                                     .width(96.dp)
                                     .aspectRatio(9f / 14f)
@@ -225,53 +320,82 @@ fun AutoCreateScreen(
                                     verticalArrangement = Arrangement.Center,
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = ChampagneGold)
+                                    Icon(
+                                        Icons.Outlined.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = if (selected) EmeraldAccent else ChampagneGold
+                                    )
                                     Spacer(Modifier.height(6.dp))
-                                    Text("Auto Match", style = MaterialTheme.typography.labelSmall, color = SoftGold)
+                                    Text(
+                                        "Auto Match",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Medium
+                                    )
                                 }
                             }
                         }
-                        items(scenes, key = { it.id }) { scene ->
+
+                        items(filteredScenes, key = { it.id }) { scene ->
                             val selected = config.backgroundId == scene.id
-                            Box(
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(
+                                    width = if (selected) 2.dp else 0.8.dp,
+                                    color = if (selected) EmeraldAccent else StudioDivider
+                                ),
                                 modifier = Modifier
                                     .width(96.dp)
                                     .aspectRatio(9f / 14f)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(EmeraldSurface)
                                     .clickable { onUpdateConfig { it.copy(backgroundId = scene.id) } }
                             ) {
-                                if (scene.drawableRes != null) {
-                                    AsyncImage(
-                                        model = scene.drawableRes,
-                                        contentDescription = scene.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    ProceduralSceneThumbnail(scene.proceduralType, Modifier.fillMaxSize())
-                                }
-                                if (selected) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    ProjectThumb(scene = scene, modifier = Modifier.fillMaxSize())
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .background(ChampagneGold.copy(alpha = 0.25f))
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    listOf(Color.Transparent, Color(0xCC000000))
+                                                )
+                                            )
                                     )
-                                }
-                                Surface(
-                                    color = Color(0xBB050D0A),
-                                    shape = RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .align(Alignment.BottomCenter)
-                                ) {
+                                    if (scene.isRealVideo || scene.isImported) {
+                                        Surface(
+                                            color = Color(0xB3000000),
+                                            shape = RoundedCornerShape(5.dp),
+                                            modifier = Modifier
+                                                .align(Alignment.TopStart)
+                                                .padding(6.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Outlined.Videocam,
+                                                    contentDescription = "Real video",
+                                                    tint = EmeraldAccent,
+                                                    modifier = Modifier.size(10.dp)
+                                                )
+                                                Spacer(Modifier.width(2.dp))
+                                                Text(
+                                                    "MP4",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = TextPrimary
+                                                )
+                                            }
+                                        }
+                                    }
                                     Text(
                                         text = scene.title,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (selected) ChampagneGold else IvoryText,
-                                        maxLines = 1,
+                                        color = if (selected) EmeraldAccent else TextPrimary,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .padding(7.dp)
                                     )
                                 }
                             }
@@ -279,54 +403,50 @@ fun AutoCreateScreen(
                     }
                 }
 
-                // 5. Text Style Preset
+                // 6. Typography Preset (10 distinct designs)
                 item {
-                    SectionLabel("Text Style")
+                    SectionLabel("Typography Layout")
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(TextStylePreset.entries) { preset ->
-                            ChoiceChip(
-                                label = preset.displayName,
-                                selected = config.textStylePreset == preset,
-                                onClick = { onUpdateConfig { it.copy(textStylePreset = preset) } }
-                            )
+                        items(TypographyPreset.entries) { preset ->
+                            val selected = config.typographyPreset == preset
+                            Surface(
+                                onClick = { onUpdateConfig { it.copy(typographyPreset = preset) } },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) EmeraldMuted else StudioPanel,
+                                border = BorderStroke(1.dp, if (selected) EmeraldAccent else StudioDivider),
+                                modifier = Modifier.width(156.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = preset.displayName,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = preset.description,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
-                // 6. Arabic Font
+                // 7. Ambient Sound
                 item {
-                    SectionLabel("Arabic Typography")
+                    SectionLabel("Ambient Audio")
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(FontChoice.entries.filter { it.isArabicFriendly }) { font ->
-                            ChoiceChip(
-                                label = font.displayName,
-                                selected = config.arabicFont == font,
-                                onClick = { onUpdateConfig { it.copy(arabicFont = font) } }
-                            )
-                        }
-                    }
-                }
-
-                // 7. Animation Style
-                item {
-                    SectionLabel("Text Animation")
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(AnimationStyle.entries) { anim ->
-                            ChoiceChip(
-                                label = anim.displayName,
-                                selected = config.animationStyle == anim,
-                                onClick = { onUpdateConfig { it.copy(animationStyle = anim) } }
-                            )
-                        }
-                    }
-                }
-
-                // 8. Natural Sound Toggle
-                item {
-                    SectionLabel("Background Ambient Sound")
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(listOf(AmbientSound.RAIN, AmbientSound.OCEAN, AmbientSound.WIND, AmbientSound.BIRDS, AmbientSound.NONE)) { snd ->
-                            ChoiceChip(
+                        items(AmbientSound.entries.filter { it != AmbientSound.CUSTOM }) { snd ->
+                            StudioChip(
                                 label = snd.displayName,
                                 selected = config.ambientSound == snd,
                                 onClick = { onUpdateConfig { it.copy(ambientSound = snd) } }
@@ -335,20 +455,20 @@ fun AutoCreateScreen(
                     }
                 }
 
-                item { Spacer(Modifier.height(8.dp)) }
+                item { Spacer(Modifier.height(6.dp)) }
             }
 
             // Bottom Action Bar
             Surface(
-                color = EmeraldSurface,
-                border = BorderStroke(1.dp, EmeraldBorder)
+                color = StudioPanel,
+                border = BorderStroke(0.8.dp, StudioDivider)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
-                            start = 18.dp,
-                            end = 18.dp,
+                            start = 16.dp,
+                            end = 16.dp,
                             top = 12.dp,
                             bottom = contentPadding.calculateBottomPadding() + 14.dp
                         ),
@@ -357,31 +477,36 @@ fun AutoCreateScreen(
                     Button(
                         onClick = { onAutoCreate(false) },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = ChampagneGold,
-                            contentColor = ObsidianNight
+                            containerColor = EmeraldAccent,
+                            contentColor = Color(0xFF04140E)
                         ),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
                             .testTag("auto_create_generate_button")
                     ) {
-                        Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("AUTO CREATE", fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(
                         onClick = { onAutoCreate(true) },
-                        border = BorderStroke(1.dp, ChampagneGold.copy(alpha = 0.6f)),
-                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, StudioDivider),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
                             .testTag("auto_create_export_now_button")
                     ) {
-                        Icon(Icons.Outlined.PlayCircleOutline, contentDescription = null, tint = SoftGold, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Outlined.PlayCircleOutline,
+                            contentDescription = null,
+                            tint = TextPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Spacer(Modifier.width(8.dp))
-                        Text("Auto Create & Render MP4", color = SoftGold)
+                        Text("Create & Export MP4", color = TextPrimary)
                     }
                 }
             }
@@ -394,41 +519,8 @@ private fun SectionLabel(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmall,
-        color = SoftGold,
+        color = TextPrimary,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier.padding(bottom = 8.dp)
-    )
-}
-
-@Composable
-fun ChoiceChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-            )
-        },
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor = EmeraldSurface,
-            labelColor = IvoryText,
-            selectedContainerColor = GoldContainer,
-            selectedLabelColor = SoftGold
-        ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
-            selected = selected,
-            borderColor = EmeraldBorder,
-            selectedBorderColor = ChampagneGold
-        ),
-        modifier = modifier.height(48.dp)
     )
 }

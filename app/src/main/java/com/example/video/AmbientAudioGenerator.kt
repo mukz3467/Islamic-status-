@@ -9,22 +9,27 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Generates calm, royalty-free natural ambient soundtracks offline using lightweight
- * PCM synthesis (rain, ocean waves, mountain breeze, dawn birds).
- * Works zero-dependency on all Android versions for both live preview and MP4 AAC muxing.
+ * Generates royalty-free natural ambient audio PCM offline with configurable
+ * fade-in, fade-out, mute, and volume envelopes.
  */
 object AmbientAudioGenerator {
 
     const val SAMPLE_RATE = 44_100
     const val CHANNELS = 1
 
-    /**
-     * Generates a seamless 16-bit PCM array of [durationSec] seconds for [sound].
-     */
-    fun generatePcm(sound: AmbientSound, durationSec: Float, volume: Float = 0.55f): ShortArray {
+    fun generatePcm(
+        sound: AmbientSound,
+        durationSec: Float,
+        volume: Float = 0.55f,
+        fadeInMs: Long = 800L,
+        fadeOutMs: Long = 1200L,
+        muted: Boolean = false
+    ): ShortArray {
         val totalSamples = (durationSec * SAMPLE_RATE).toInt().coerceAtLeast(SAMPLE_RATE)
         val out = ShortArray(totalSamples)
-        if (sound == AmbientSound.NONE || sound == AmbientSound.CUSTOM) return out
+        if (muted || sound == AmbientSound.NONE || sound == AmbientSound.CUSTOM || volume <= 0.001f) {
+            return out
+        }
 
         val gain = volume.coerceIn(0f, 1f)
         val rng = Random(42_108L + sound.ordinal * 997L)
@@ -36,7 +41,8 @@ object AmbientAudioGenerator {
         var pinkB1 = 0.0
         var pinkB2 = 0.0
 
-        val fadeSamples = (SAMPLE_RATE * 1.2).toInt().coerceAtMost(totalSamples / 4)
+        val fadeInSamples = ((fadeInMs / 1000.0) * SAMPLE_RATE).toInt().coerceIn(0, totalSamples / 2)
+        val fadeOutSamples = ((fadeOutMs / 1000.0) * SAMPLE_RATE).toInt().coerceIn(0, totalSamples / 2)
 
         for (i in 0 until totalSamples) {
             val t = i.toDouble() / SAMPLE_RATE
@@ -49,9 +55,7 @@ object AmbientAudioGenerator {
                     pinkB2 = 0.950 * pinkB2 + white * 0.095
                     val rainBed = (pinkB0 + pinkB1 + pinkB2 + white * 0.03) * 0.35
                     lp1 += 0.16 * (rainBed - lp1)
-                    // Gentle intensity sway
-                    val swell = 0.85 + 0.15 * sin(t * 0.35)
-                    lp1 * swell
+                    lp1 * (0.85 + 0.15 * sin(t * 0.35))
                 }
                 AmbientSound.OCEAN -> {
                     val waveEnv = 0.28 + 0.72 * ((0.5 + 0.5 * sin(t * 0.72 - PI * 0.5)).let { it * it })
@@ -64,14 +68,11 @@ object AmbientAudioGenerator {
                     lp1 += 0.025 * (white - lp1)
                     lp2 += 0.018 * (lp1 - lp2)
                     lp3 += 0.09 * (lp2 - lp3)
-                    val hum = sin(t * 2.0 * PI * 98.0) * 0.015 * gust
-                    lp3 * gust * 1.8 + hum
+                    lp3 * gust * 1.8 + sin(t * 2.0 * PI * 98.0) * 0.015 * gust
                 }
                 AmbientSound.BIRDS -> {
-                    // Very gentle forest breeze bed
                     lp1 += 0.03 * (white - lp1)
                     var birdVal = lp1 * 0.22
-                    // Sparse serene melodic chirps every ~2.4 seconds
                     val cyclePos = t % 2.4
                     if (cyclePos in 0.25..0.55) {
                         val local = (cyclePos - 0.25) / 0.30
@@ -89,26 +90,21 @@ object AmbientAudioGenerator {
                 else -> 0.0
             }
 
-            // Soft fade-in and fade-out
-            val fade = when {
-                i < fadeSamples -> i.toDouble() / fadeSamples
-                i > totalSamples - fadeSamples -> (totalSamples - i).toDouble() / fadeSamples
-                else -> 1.0
-            }
-            val scaled = (sample * gain * fade * 32767.0).coerceIn(-30000.0, 30000.0)
+            val fadeIn = if (fadeInSamples > 0 && i < fadeInSamples) i.toDouble() / fadeInSamples else 1.0
+            val fadeOut = if (fadeOutSamples > 0 && i > totalSamples - fadeOutSamples) {
+                (totalSamples - i).toDouble() / fadeOutSamples
+            } else 1.0
+
+            val scaled = (sample * gain * minOf(fadeIn, fadeOut) * 32767.0).coerceIn(-30000.0, 30000.0)
             out[i] = scaled.toInt().toShort()
         }
         return out
     }
 
-    /**
-     * Plays a looping ambient preview in real time using Android AudioTrack.
-     * Caller must invoke stop() when preview stops.
-     */
     fun createLoopingPreviewTrack(sound: AmbientSound, volume: Float): AudioTrack? {
-        if (sound == AmbientSound.NONE || sound == AmbientSound.CUSTOM) return null
+        if (sound == AmbientSound.NONE || sound == AmbientSound.CUSTOM || volume <= 0.001f) return null
         return runCatching {
-            val pcm = generatePcm(sound, durationSec = 5.0f, volume = volume)
+            val pcm = generatePcm(sound, durationSec = 5.0f, volume = volume, fadeInMs = 300L, fadeOutMs = 300L)
             val byteLen = pcm.size * 2
             val track = AudioTrack.Builder()
                 .setAudioAttributes(

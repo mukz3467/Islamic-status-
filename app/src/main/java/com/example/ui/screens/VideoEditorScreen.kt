@@ -30,19 +30,29 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Redo
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AudioFile
+import androidx.compose.material.icons.outlined.Audiotrack
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BrandingWatermark
-import androidx.compose.material.icons.outlined.Collections
-import androidx.compose.material.icons.outlined.ColorLens
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.SlowMotionVideo
 import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,7 +66,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -67,49 +80,82 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.sp
 import com.example.data.model.AmbientSound
 import com.example.data.model.AnimationStyle
+import com.example.data.model.AudioTrackConfig
 import com.example.data.model.BackgroundScene
+import com.example.data.model.EncoderCapabilities
 import com.example.data.model.ExportResolution
 import com.example.data.model.FontChoice
-import com.example.data.model.LanguageMode
-import com.example.data.model.TextStylePreset
+import com.example.data.model.ImportedAudioItem
+import com.example.data.model.LayerTextAlign
+import com.example.data.model.TextLayer
+import com.example.data.model.TypographyPreset
 import com.example.data.model.VideoProject
+import com.example.data.model.VideoScaleMode
+import com.example.editing.TimelineOperations
+import com.example.ui.components.MultiTrackTimeline
 import com.example.ui.components.VideoPreviewStage
 import com.example.ui.theme.ChampagneGold
-import com.example.ui.theme.EmeraldBorder
-import com.example.ui.theme.EmeraldSurface
-import com.example.ui.theme.EmeraldSurfaceElevated
-import com.example.ui.theme.GoldContainer
-import com.example.ui.theme.IvoryText
-import com.example.ui.theme.ObsidianNight
-import com.example.ui.theme.SageMuted
+import com.example.ui.theme.EmeraldAccent
+import com.example.ui.theme.EmeraldMuted
+import com.example.ui.theme.NastaliqUrduFontFamily
 import com.example.ui.theme.SoftGold
+import com.example.ui.theme.StudioBlack
+import com.example.ui.theme.StudioDivider
+import com.example.ui.theme.StudioPanel
+import com.example.ui.theme.StudioPanelElevated
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import kotlinx.coroutines.delay
 
-private enum class EditorTab(val label: String, val icon: ImageVector) {
+private enum class StudioTool(val label: String, val icon: ImageVector) {
+    CLIP("Clip", Icons.Outlined.Movie),
     TEXT("Text", Icons.Outlined.TextFields),
-    STYLE("Style", Icons.Outlined.ColorLens),
-    MOTION("Motion", Icons.Outlined.SlowMotionVideo),
-    SCENE("Scene", Icons.Outlined.Collections),
-    AUDIO("Audio", Icons.Outlined.MusicNote),
-    BRAND("Export", Icons.Outlined.BrandingWatermark)
+    PRESETS("Presets", Icons.Outlined.AutoAwesome),
+    AUDIO("Audio", Icons.Outlined.Audiotrack),
+    ADJUST("Canvas", Icons.Outlined.Tune),
+    EXPORT("Export", Icons.Outlined.BrandingWatermark)
 }
 
-private val textSwatches = listOf(
-    0xFFFDF6E3L, 0xFFFFFFFFL, 0xFFE9C46AL, 0xFFA7E3C6L, 0xFFB8DCFAL, 0xFFFFD6A5L
-)
-
-private val accentSwatches = listOf(
-    0xFFE3BE6AL, 0xFFC59B42L, 0xFF7FD1AEL, 0xFFF3D998L, 0xFF9AC9F5L, 0xFFFFFFFFL
+private val studioTextColors = listOf(
+    0xFFF4F6F8L, 0xFFFFFFFFL, 0xFFE5C982L, 0xFF7ADBB7L, 0xFFA6CEF7L, 0xFFFFD09EL
 )
 
 @Composable
 fun VideoEditorScreen(
     project: VideoProject,
-    scene: BackgroundScene,
-    onUpdateProject: ((VideoProject) -> VideoProject) -> Unit,
-    onOpenScenePicker: () -> Unit,
+    scenes: List<BackgroundScene>,
+    importedAudio: List<ImportedAudioItem>,
+    capabilities: EncoderCapabilities,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onUpdateProject: (Boolean, (VideoProject) -> VideoProject) -> Unit,
+    onApplyPreset: (TypographyPreset) -> Unit,
+    onUpdateTextLayer: (String, Boolean, (TextLayer) -> TextLayer) -> Unit,
+    onAddCustomText: (Long) -> Unit,
+    onSplitText: (String, Long) -> Unit,
+    onDuplicateText: (String) -> Unit,
+    onDeleteText: (String) -> Unit,
+    onShiftText: (String, Long) -> Unit,
+    onMoveLayerOrder: (String, Boolean) -> Unit,
+    onSplitVideoClip: (String, Long) -> Unit,
+    onDuplicateVideoClip: (String) -> Unit,
+    onDeleteVideoClip: (String) -> Unit,
+    onTrimVideoClip: (String, Long) -> Unit,
+    onUpdateAudio: (Boolean, (AudioTrackConfig) -> AudioTrackConfig) -> Unit,
+    onSelectImportedAudio: (ImportedAudioItem) -> Unit,
+    onOpenScenePicker: (Boolean) -> Unit, // true = append clip, false = replace
     onOpenContentLibrary: () -> Unit,
     onImportAudio: (Uri) -> Unit,
     onSaveProject: () -> Unit,
@@ -119,205 +165,304 @@ fun VideoEditorScreen(
 ) {
     BackHandler(onBack = onBack)
 
-    var activeTab by remember { mutableStateOf(EditorTab.STYLE) }
-    var isPlaying by remember { mutableStateOf(true) }
+    var playheadMs by remember { mutableLongStateOf(0L) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var zoomDpPerSec by remember { mutableFloatStateOf(26f) }
+    var selectedTool by remember { mutableStateOf(StudioTool.CLIP) }
+    var selectedClipId by remember(project.videoClips.firstOrNull()?.id) {
+        mutableStateOf(project.videoClips.firstOrNull()?.id)
+    }
+    var selectedTextId by remember { mutableStateOf<String?>(null) }
 
-    val audioPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
+    val totalMs = project.totalDurationMs.coerceAtLeast(1_000L)
+
+    // Synchronized playhead playback clock
+    LaunchedEffect(isPlaying, totalMs) {
+        if (!isPlaying) return@LaunchedEffect
+        val step = 50L
+        while (true) {
+            delay(step)
+            val next = playheadMs + step
+            playheadMs = if (next >= totalMs) 0L else next
+        }
+    }
+
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) onImportAudio(uri)
     }
 
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
-    ) {
+    val activeClip = TimelineOperations.activeVideoClipAt(project, playheadMs)
+    val sceneMap = remember(scenes) { scenes.associateBy { it.id } }
+    val activeScene = sceneMap[activeClip?.backgroundId ?: project.backgroundId] ?: scenes.first()
+    val selectedClip = project.videoClips.find { it.id == selectedClipId } ?: activeClip
+    val selectedTextLayer = project.textLayers.find { it.id == selectedTextId }
+
+    Box(modifier = Modifier.fillMaxSize().background(StudioBlack), contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 720.dp)
+                .widthIn(max = 760.dp)
                 .padding(
                     top = contentPadding.calculateTopPadding(),
                     bottom = contentPadding.calculateBottomPadding()
                 )
         ) {
-            // Editor Top Bar
+            // === TOP TOOLBAR (Back, Name, Undo, Redo, Save, Export) ===
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .height(52.dp)
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("editor_back_button")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = IvoryText)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
                     }
                     Text(
-                        text = "Editor",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = SoftGold
+                        text = project.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.testTag("editor_undo_button")) {
+                        Icon(
+                            Icons.AutoMirrored.Outlined.Undo,
+                            contentDescription = "Undo",
+                            tint = if (canUndo) TextPrimary else TextSecondary.copy(alpha = 0.35f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.testTag("editor_redo_button")) {
+                        Icon(
+                            Icons.AutoMirrored.Outlined.Redo,
+                            contentDescription = "Redo",
+                            tint = if (canRedo) TextPrimary else TextSecondary.copy(alpha = 0.35f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                     IconButton(onClick = onSaveProject, modifier = Modifier.testTag("editor_save_button")) {
-                        Icon(Icons.Outlined.Save, contentDescription = "Save draft", tint = ChampagneGold)
+                        Icon(Icons.Outlined.Save, contentDescription = "Save", tint = TextSecondary, modifier = Modifier.size(20.dp))
                     }
                     Button(
                         onClick = onExport,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = ChampagneGold,
-                            contentColor = ObsidianNight
+                            containerColor = EmeraldAccent,
+                            contentColor = Color(0xFF04140E)
                         ),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier
-                            .height(48.dp)
+                            .height(36.dp)
+                            .padding(end = 6.dp)
                             .testTag("editor_export_button")
                     ) {
-                        Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Export", fontWeight = FontWeight.Bold)
+                        Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Export", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     }
                 }
             }
 
-            // Live 9:16 Vertical Preview Stage (Draggable text)
+            // === CENTER 9:16 PREVIEW STAGE ===
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.54f)
-                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                    .weight(0.46f)
+                    .padding(horizontal = 24.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
                 VideoPreviewStage(
                     project = project,
-                    scene = scene,
+                    activeClip = activeClip,
+                    scene = activeScene,
+                    playheadMs = playheadMs,
                     isPlaying = isPlaying,
-                    enableTextDrag = true,
-                    onTextPositionChanged = { nx, ny ->
-                        onUpdateProject { it.copy(textPositionX = nx, textPositionY = ny) }
+                    selectedTextLayerId = selectedTextId,
+                    onSelectTextLayer = { id ->
+                        selectedTextId = id
+                        if (id != null) selectedTool = StudioTool.TEXT
+                    },
+                    onMoveTextLayer = { id, nx, ny ->
+                        onUpdateTextLayer(id, false) { it.copy(posX = nx, posY = ny) }
                     },
                     modifier = Modifier.fillMaxHeight()
                 )
+            }
 
-                // Floating Playback Toggle Pill
+            // === TRANSPORT ROW (Play/Pause, Time, Quick Split/Add) ===
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .background(StudioPanel)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = TimelineOperations.formatTimeMs(playheadMs),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextPrimary
+                )
                 Surface(
                     onClick = { isPlaying = !isPlaying },
                     shape = CircleShape,
-                    color = Color(0xCC061E16),
-                    border = BorderStroke(1.dp, ChampagneGold.copy(alpha = 0.6f)),
+                    color = StudioPanelElevated,
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 10.dp, bottom = 6.dp)
-                        .size(48.dp)
+                        .size(38.dp)
                         .testTag("editor_play_pause_button")
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause preview" else "Play preview",
-                            tint = SoftGold
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = TextPrimary,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
-
-                // Subtle hint pill
-                Surface(
-                    color = Color(0xAA05120D),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = 10.dp, top = 6.dp)
-                ) {
-                    Text(
-                        text = "${project.durationSeconds}s • Drag text",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SoftGold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
+                Text(
+                    text = TimelineOperations.formatTimeMs(totalMs),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextSecondary
+                )
             }
 
-            // Bottom Control Panel
+            // === MULTI-TRACK TIMELINE ===
+            MultiTrackTimeline(
+                project = project,
+                playheadMs = playheadMs,
+                zoomDpPerSec = zoomDpPerSec,
+                selectedClipId = selectedClip?.id,
+                selectedTextLayerId = selectedTextId,
+                audioSelected = selectedTool == StudioTool.AUDIO,
+                onSeek = { ms -> playheadMs = ms },
+                onZoomChange = { zoomDpPerSec = it },
+                onSelectClip = { id ->
+                    selectedClipId = id
+                    selectedTextId = null
+                    selectedTool = StudioTool.CLIP
+                },
+                onSelectTextLayer = { id ->
+                    selectedTextId = id
+                    selectedTool = StudioTool.TEXT
+                },
+                onShiftTextLayer = onShiftText,
+                onSelectAudio = { selectedTool = StudioTool.AUDIO }
+            )
+
+            // === CONTEXTUAL EDITING PANEL ===
             Surface(
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                color = EmeraldSurface,
-                border = BorderStroke(1.dp, EmeraldBorder),
+                color = StudioPanel,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.46f)
+                    .weight(0.28f)
             ) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    // Editor Tool Tabs
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(EditorTab.entries) { tab ->
-                            val selected = activeTab == tab
-                            Surface(
-                                onClick = { activeTab = tab },
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (selected) GoldContainer else EmeraldSurfaceElevated,
-                                border = BorderStroke(1.dp, if (selected) ChampagneGold else EmeraldBorder),
-                                modifier = Modifier.height(48.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 12.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = tab.icon,
-                                        contentDescription = tab.label,
-                                        tint = if (selected) SoftGold else SageMuted,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = tab.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (selected) SoftGold else IvoryText,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                    )
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    when (selectedTool) {
+                        StudioTool.CLIP -> ClipInspector(
+                            clip = selectedClip,
+                            onReplace = { onOpenScenePicker(false) },
+                            onAddClip = { onOpenScenePicker(true) },
+                            onSplit = { selectedClip?.let { onSplitVideoClip(it.id, playheadMs) } },
+                            onDuplicate = { selectedClip?.let { onDuplicateVideoClip(it.id) } },
+                            onDelete = { selectedClip?.let { onDeleteVideoClip(it.id) } },
+                            onTrimDuration = { ms -> selectedClip?.let { onTrimVideoClip(it.id, ms) } },
+                            onUpdateClipProps = { transform ->
+                                selectedClip?.let { c ->
+                                    onUpdateProject(true) { p ->
+                                        p.copy(videoClips = p.videoClips.map { if (it.id == c.id) transform(it) else it })
+                                    }
                                 }
                             }
-                        }
-                    }
+                        )
 
-                    // Active Tab Controls
+                        StudioTool.TEXT -> TextInspector(
+                            selectedLayer = selectedTextLayer,
+                            onAddText = { onAddCustomText(playheadMs) },
+                            onOpenLibrary = onOpenContentLibrary,
+                            onUpdateLayer = { id, fn -> onUpdateTextLayer(id, true, fn) },
+                            onSplit = { id -> onSplitText(id, playheadMs) },
+                            onDuplicate = onDuplicateText,
+                            onDelete = onDeleteText,
+                            onMoveOrder = onMoveLayerOrder
+                        )
+
+                        StudioTool.PRESETS -> PresetsInspector(
+                            selectedPreset = project.typographyPreset,
+                            onSelectPreset = onApplyPreset
+                        )
+
+                        StudioTool.AUDIO -> AudioInspector(
+                            audio = project.audioConfig,
+                            importedAudio = importedAudio,
+                            onUpdateAudio = onUpdateAudio,
+                            onSelectImported = onSelectImportedAudio,
+                            onPickAudio = { audioPicker.launch("audio/*") }
+                        )
+
+                        StudioTool.ADJUST -> CanvasInspector(
+                            project = project,
+                            onUpdateProject = onUpdateProject
+                        )
+
+                        StudioTool.EXPORT -> ExportInspector(
+                            project = project,
+                            capabilities = capabilities,
+                            onUpdateProject = onUpdateProject
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+
+            // === BOTTOM HORIZONTAL TOOL BAR (CapCut-style) ===
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(58.dp)
+                    .background(StudioBlack)
+                    .border(0.5.dp, StudioDivider),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                StudioTool.entries.forEach { tool ->
+                    val selected = selectedTool == tool
                     Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                         modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable { selectedTool = tool }
                     ) {
-                        when (activeTab) {
-                            EditorTab.TEXT -> TextControls(
-                                project = project,
-                                onUpdate = onUpdateProject,
-                                onOpenLibrary = onOpenContentLibrary
-                            )
-                            EditorTab.STYLE -> StyleControls(project = project, onUpdate = onUpdateProject)
-                            EditorTab.MOTION -> MotionControls(project = project, onUpdate = onUpdateProject)
-                            EditorTab.SCENE -> SceneControls(
-                                project = project,
-                                scene = scene,
-                                onUpdate = onUpdateProject,
-                                onOpenScenePicker = onOpenScenePicker
-                            )
-                            EditorTab.AUDIO -> AudioControls(
-                                project = project,
-                                onUpdate = onUpdateProject,
-                                onPickAudio = { audioPicker.launch("audio/*") }
-                            )
-                            EditorTab.BRAND -> BrandExportControls(project = project, onUpdate = onUpdateProject)
-                        }
-                        Spacer(Modifier.height(16.dp))
+                        Icon(
+                            imageVector = tool.icon,
+                            contentDescription = tool.label,
+                            tint = if (selected) EmeraldAccent else TextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = tool.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) TextPrimary else TextSecondary
+                        )
                     }
                 }
             }
@@ -326,361 +471,353 @@ fun VideoEditorScreen(
 }
 
 @Composable
-private fun TextControls(
-    project: VideoProject,
-    onUpdate: ((VideoProject) -> VideoProject) -> Unit,
-    onOpenLibrary: () -> Unit
+private fun ClipInspector(
+    clip: com.example.data.model.VideoTimelineClip?,
+    onReplace: () -> Unit,
+    onAddClip: () -> Unit,
+    onSplit: () -> Unit,
+    onDuplicate: () -> Unit,
+    onDelete: () -> Unit,
+    onTrimDuration: (Long) -> Unit,
+    onUpdateClipProps: ((com.example.data.model.VideoTimelineClip) -> com.example.data.model.VideoTimelineClip) -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        OutlinedButton(
-            onClick = onOpenLibrary,
-            border = BorderStroke(1.dp, ChampagneGold.copy(alpha = 0.6f)),
-            modifier = Modifier
-                .weight(1f)
-                .height(48.dp)
-        ) {
-            Text("Pick Quran / Hadith", color = SoftGold)
-        }
-        OutlinedButton(
-            onClick = { onUpdate { it.copy(textPositionX = 0.5f, textPositionY = 0.48f) } },
-            border = BorderStroke(1.dp, EmeraldBorder),
-            modifier = Modifier.height(48.dp)
-        ) {
-            Text("Center", color = IvoryText)
-        }
-    }
-
-    EditorLabel("Language Layout")
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(LanguageMode.entries) { mode ->
-            ChoiceChip(
-                label = mode.displayName,
-                selected = project.languageMode == mode,
-                onClick = { onUpdate { it.copy(languageMode = mode) } }
-            )
+        item { ToolActionButton(Icons.Outlined.Movie, "Replace", onReplace) }
+        item { ToolActionButton(Icons.Outlined.Add, "Add Clip", onAddClip) }
+        item { ToolActionButton(Icons.Outlined.ContentCut, "Split", onSplit) }
+        item { ToolActionButton(Icons.Outlined.ContentCopy, "Duplicate", onDuplicate) }
+        item { ToolActionButton(Icons.Outlined.DeleteOutline, "Delete", onDelete) }
+    }
+
+    if (clip != null) {
+        StudioSlider("Clip Duration", clip.durationMs / 1000f, 1f..60f, "${clip.durationMs / 1000}s") { sec ->
+            onTrimDuration((sec * 1000f).toLong())
         }
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text("Show Bismillah Header", style = MaterialTheme.typography.bodyMedium, color = IvoryText)
-        Switch(
-            checked = project.showBismillah,
-            onCheckedChange = { checked -> onUpdate { it.copy(showBismillah = checked) } },
-            colors = SwitchDefaults.colors(checkedThumbColor = ObsidianNight, checkedTrackColor = ChampagneGold)
-        )
-    }
-
-    EditorTextField("Project Title", project.title) { v -> onUpdate { it.copy(title = v) } }
-    EditorTextField("Arabic Text", project.arabicText, maxLines = 3) { v -> onUpdate { it.copy(arabicText = v) } }
-    EditorTextField("Urdu Translation", project.urduText, maxLines = 3) { v -> onUpdate { it.copy(urduText = v) } }
-    EditorTextField("English Translation", project.englishText, maxLines = 3) { v -> onUpdate { it.copy(englishText = v) } }
-    EditorTextField("Reference", project.referenceText) { v -> onUpdate { it.copy(referenceText = v) } }
-}
-
-@Composable
-private fun StyleControls(
-    project: VideoProject,
-    onUpdate: ((VideoProject) -> VideoProject) -> Unit
-) {
-    EditorLabel("Style Preset")
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(TextStylePreset.entries) { preset ->
-            ChoiceChip(
-                label = preset.displayName,
-                selected = project.textStylePreset == preset,
-                onClick = { onUpdate { it.copy(textStylePreset = preset) } }
-            )
+        StudioSlider("Playback Speed", clip.speed, 0.5f..2.0f, String.format("%.2f×", clip.speed)) { spd ->
+            onUpdateClipProps { it.copy(speed = spd) }
         }
-    }
-
-    EditorLabel("Arabic Font")
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(FontChoice.entries.filter { it.isArabicFriendly }) { font ->
-            ChoiceChip(
-                label = font.displayName,
-                selected = project.arabicFont == font,
-                onClick = { onUpdate { it.copy(arabicFont = font) } }
-            )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            VideoScaleMode.entries.forEach { mode ->
+                StudioChip(mode.displayName, clip.scaleMode == mode) {
+                    onUpdateClipProps { it.copy(scaleMode = mode) }
+                }
+            }
+            StudioChip(if (clip.muted) "Muted" else "Audio On", clip.muted) {
+                onUpdateClipProps { it.copy(muted = !it.muted) }
+            }
+            StudioChip("${clip.rotationDeg.toInt()}°", clip.rotationDeg != 0f) {
+                onUpdateClipProps { it.copy(rotationDeg = (it.rotationDeg + 90f) % 360f) }
+            }
         }
-    }
-
-    EditorLabel("English Font")
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(listOf(FontChoice.JAKARTA, FontChoice.PLAYFAIR)) { font ->
-            ChoiceChip(
-                label = font.displayName,
-                selected = project.translationFont == font,
-                onClick = { onUpdate { it.copy(translationFont = font) } }
-            )
-        }
-    }
-
-    EditorLabel("Text Color")
-    ColorSwatchRow(textSwatches, project.textColorArgb) { col ->
-        onUpdate { it.copy(textColorArgb = col) }
-    }
-
-    EditorLabel("Accent Gold / Frame Color")
-    ColorSwatchRow(accentSwatches, project.accentColorArgb) { col ->
-        onUpdate { it.copy(accentColorArgb = col) }
-    }
-
-    EditorSlider("Text Size", project.textScale, 0.7f..1.45f, "${(project.textScale * 100).toInt()}%") { v ->
-        onUpdate { it.copy(textScale = v) }
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text("Text Drop Shadow", style = MaterialTheme.typography.bodyMedium, color = IvoryText)
-        Switch(
-            checked = project.shadowEnabled,
-            onCheckedChange = { checked -> onUpdate { it.copy(shadowEnabled = checked) } },
-            colors = SwitchDefaults.colors(checkedThumbColor = ObsidianNight, checkedTrackColor = ChampagneGold)
-        )
-    }
-
-    if (project.shadowEnabled) {
-        EditorSlider("Shadow Softness", project.shadowRadius, 2f..24f, "${project.shadowRadius.toInt()}px") { v ->
-            onUpdate { it.copy(shadowRadius = v) }
-        }
-    }
-
-    EditorSlider("Background Dim", project.overlayDarkness, 0.1f..0.78f, "${(project.overlayDarkness * 100).toInt()}%") { v ->
-        onUpdate { it.copy(overlayDarkness = v) }
     }
 }
 
 @Composable
-private fun MotionControls(
-    project: VideoProject,
-    onUpdate: ((VideoProject) -> VideoProject) -> Unit
+private fun TextInspector(
+    selectedLayer: TextLayer?,
+    onAddText: () -> Unit,
+    onOpenLibrary: () -> Unit,
+    onUpdateLayer: (String, (TextLayer) -> TextLayer) -> Unit,
+    onSplit: (String) -> Unit,
+    onDuplicate: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onMoveOrder: (String, Boolean) -> Unit
 ) {
-    EditorLabel("Text Animation")
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(AnimationStyle.entries) { anim ->
-            ChoiceChip(
-                label = anim.displayName,
-                selected = project.animationStyle == anim,
-                onClick = { onUpdate { it.copy(animationStyle = anim) } }
-            )
+        item { ToolActionButton(Icons.Outlined.Add, "+ اردو متن", onAddText) }
+        item { ToolActionButton(Icons.Outlined.AutoAwesome, "قرآن و حدیث", onOpenLibrary) }
+        if (selectedLayer != null) {
+            item { ToolActionButton(Icons.Outlined.ContentCut, "Split", { onSplit(selectedLayer.id) }) }
+            item { ToolActionButton(Icons.Outlined.ContentCopy, "Copy", { onDuplicate(selectedLayer.id) }) }
+            item {
+                ToolActionButton(
+                    if (selectedLayer.visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
+                    if (selectedLayer.visible) "Hide" else "Show",
+                    { onUpdateLayer(selectedLayer.id) { it.copy(visible = !it.visible) } }
+                )
+            }
+            item { ToolActionButton(Icons.Outlined.DeleteOutline, "Delete", { onDelete(selectedLayer.id) }) }
         }
     }
 
-    EditorLabel("Output Duration")
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        listOf(15, 30, 60).forEach { sec ->
-            val selected = project.durationSeconds == sec
+    if (selectedLayer == null) {
+        Text("Urdu Typography Layers", style = MaterialTheme.typography.labelMedium, color = SoftGold)
+        Text(
+            "Tap any Urdu text overlay on the preview or timeline to edit wording, Nastaliq size, color, alignment, background card, timing, and animation.",
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary
+        )
+    } else {
+        val useNastaliq = selectedLayer.fontChoice == FontChoice.NASTALIQ
+        CompositionLocalProvider(
+            LocalLayoutDirection provides if (useNastaliq) LayoutDirection.Rtl else LayoutDirection.Ltr
+        ) {
+            OutlinedTextField(
+                value = selectedLayer.text,
+                onValueChange = { v -> onUpdateLayer(selectedLayer.id) { it.copy(text = v) } },
+                label = { Text("Edit ${selectedLayer.label}", color = TextSecondary) },
+                textStyle = if (useNastaliq) {
+                    TextStyle(
+                        fontFamily = NastaliqUrduFontFamily,
+                        fontSize = 15.sp,
+                        lineHeight = 30.sp,
+                        color = TextPrimary,
+                        textDirection = TextDirection.Rtl
+                    )
+                } else {
+                    MaterialTheme.typography.bodyMedium.copy(color = TextPrimary)
+                },
+                maxLines = 4,
+                shape = RoundedCornerShape(10.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = EmeraldAccent,
+                    unfocusedBorderColor = StudioDivider,
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(FontChoice.entries) { f ->
+                StudioChip(f.displayName, selectedLayer.fontChoice == f) {
+                    onUpdateLayer(selectedLayer.id) { it.copy(fontChoice = f) }
+                }
+            }
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(LayerTextAlign.entries) { a ->
+                StudioChip(a.displayName, selectedLayer.alignment == a) {
+                    onUpdateLayer(selectedLayer.id) { it.copy(alignment = a) }
+                }
+            }
+            items(AnimationStyle.entries) { anim ->
+                StudioChip(anim.displayName, selectedLayer.animationIn == anim) {
+                    onUpdateLayer(selectedLayer.id) { it.copy(animationIn = anim) }
+                }
+            }
+        }
+        // Color swatches
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(studioTextColors) { col ->
+                val sel = selectedLayer.textColorArgb == col
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Color(col))
+                        .border(if (sel) 2.5.dp else 1.dp, if (sel) EmeraldAccent else StudioDivider, CircleShape)
+                        .clickable { onUpdateLayer(selectedLayer.id) { it.copy(textColorArgb = col) } }
+                )
+            }
+        }
+        StudioSlider("Font Size", selectedLayer.fontSizeSp, 9f..32f, "${selectedLayer.fontSizeSp.toInt()}sp") { s ->
+            onUpdateLayer(selectedLayer.id) { it.copy(fontSizeSp = s) }
+        }
+        StudioSlider("Line Spacing", selectedLayer.lineSpacingMult, 1.4f..2.5f, String.format("%.2f×", selectedLayer.lineSpacingMult)) { lh ->
+            onUpdateLayer(selectedLayer.id) { it.copy(lineSpacingMult = lh) }
+        }
+        StudioSlider("Background Pill Opacity", selectedLayer.bgOpacity, 0f..0.85f, "${(selectedLayer.bgOpacity * 100).toInt()}%") { op ->
+            onUpdateLayer(selectedLayer.id) { it.copy(bgOpacity = op) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StudioChip("Bold", selectedLayer.isBold) { onUpdateLayer(selectedLayer.id) { it.copy(isBold = !it.isBold) } }
+            StudioChip("Shadow", selectedLayer.shadowEnabled) { onUpdateLayer(selectedLayer.id) { it.copy(shadowEnabled = !it.shadowEnabled) } }
+            StudioChip("Layer ↑", false) { onMoveOrder(selectedLayer.id, true) }
+            StudioChip("Layer ↓", false) { onMoveOrder(selectedLayer.id, false) }
+        }
+    }
+}
+
+@Composable
+private fun PresetsInspector(
+    selectedPreset: TypographyPreset,
+    onSelectPreset: (TypographyPreset) -> Unit
+) {
+    Text("10 Distinct Typography Layouts", style = MaterialTheme.typography.labelMedium, color = SoftGold)
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(TypographyPreset.entries) { preset ->
+            val selected = preset == selectedPreset
             Surface(
-                onClick = { onUpdate { it.copy(durationSeconds = sec) } },
+                onClick = { onSelectPreset(preset) },
                 shape = RoundedCornerShape(12.dp),
-                color = if (selected) ChampagneGold else EmeraldSurfaceElevated,
-                border = BorderStroke(1.dp, if (selected) ChampagneGold else EmeraldBorder),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
+                color = if (selected) EmeraldMuted else StudioPanelElevated,
+                border = BorderStroke(1.dp, if (selected) EmeraldAccent else StudioDivider),
+                modifier = Modifier.width(150.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                Column(modifier = Modifier.padding(10.dp)) {
                     Text(
-                        "${sec}s",
-                        color = if (selected) ObsidianNight else IvoryText,
-                        fontWeight = FontWeight.Bold
+                        preset.displayName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) TextPrimary else TextPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        preset.description,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        maxLines = 2
                     )
                 }
             }
         }
     }
-
-    EditorSlider("Video Speed", project.videoSpeed, 0.5f..2.0f, String.format("%.2f×", project.videoSpeed)) { v ->
-        onUpdate { it.copy(videoSpeed = v) }
-    }
 }
 
 @Composable
-private fun SceneControls(
-    project: VideoProject,
-    scene: BackgroundScene,
-    onUpdate: ((VideoProject) -> VideoProject) -> Unit,
-    onOpenScenePicker: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = EmeraldSurfaceElevated,
-        border = BorderStroke(1.dp, EmeraldBorder),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(scene.title, style = MaterialTheme.typography.titleSmall, color = SoftGold)
-                Text(scene.licenseNote, style = MaterialTheme.typography.bodySmall, color = SageMuted)
-            }
-            Spacer(Modifier.width(8.dp))
-            Button(
-                onClick = onOpenScenePicker,
-                colors = ButtonDefaults.buttonColors(containerColor = ChampagneGold, contentColor = ObsidianNight),
-                modifier = Modifier.height(48.dp)
-            ) {
-                Text("Change", fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
-
-    if (scene.isImported) {
-        val maxSec = (scene.durationMs / 1000f).coerceAtLeast(3f)
-        val startSec = (project.trimStartMs / 1000f).coerceIn(0f, maxSec - 1f)
-        val endSec = (project.trimEndMs / 1000f).coerceIn(startSec + 1f, maxSec)
-        EditorSlider("Trim Start", startSec, 0f..(maxSec - 1f), "${startSec.toInt()}s") { v ->
-            val ms = (v * 1000).toLong()
-            onUpdate { it.copy(trimStartMs = ms, trimEndMs = it.trimEndMs.coerceAtLeast(ms + 1000L)) }
-        }
-        EditorSlider("Trim End", endSec, (startSec + 1f)..maxSec, "${endSec.toInt()}s") { v ->
-            onUpdate { it.copy(trimEndMs = (v * 1000).toLong()) }
-        }
-    } else {
-        Text(
-            text = "Tip: Choose an imported video from your phone to enable custom start/end trimming. Built-in scenes automatically animate smoothly for ${project.durationSeconds} seconds.",
-            style = MaterialTheme.typography.bodySmall,
-            color = SageMuted
-        )
-    }
-}
-
-@Composable
-private fun AudioControls(
-    project: VideoProject,
-    onUpdate: ((VideoProject) -> VideoProject) -> Unit,
+private fun AudioInspector(
+    audio: AudioTrackConfig,
+    importedAudio: List<ImportedAudioItem>,
+    onUpdateAudio: (Boolean, (AudioTrackConfig) -> AudioTrackConfig) -> Unit,
+    onSelectImported: (ImportedAudioItem) -> Unit,
     onPickAudio: () -> Unit
 ) {
-    EditorLabel("Background Sound")
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items(AmbientSound.entries.filter { it != AmbientSound.CUSTOM }) { snd ->
-            ChoiceChip(
-                label = snd.displayName,
-                selected = project.ambientSound == snd,
-                onClick = { onUpdate { it.copy(ambientSound = snd) } }
-            )
+            StudioChip(snd.displayName, audio.sound == snd) {
+                onUpdateAudio(true) { it.copy(sound = snd, muted = false) }
+            }
         }
     }
-
     OutlinedButton(
         onClick = onPickAudio,
-        border = BorderStroke(1.dp, ChampagneGold.copy(alpha = 0.65f)),
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .testTag("editor_import_audio_button")
+        border = BorderStroke(1.dp, StudioDivider),
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth().height(44.dp)
     ) {
-        Icon(Icons.Outlined.AudioFile, contentDescription = null, tint = SoftGold, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = if (project.customAudioName != null) "Custom: ${project.customAudioName}" else "Import Custom Audio (AAC/M4A)",
-            color = SoftGold
-        )
+        Icon(Icons.Outlined.AudioFile, contentDescription = null, tint = EmeraldAccent, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(audio.customAudioName ?: "Import Audio / Recitation", color = TextPrimary)
     }
-
-    EditorSlider("Audio Volume", project.audioVolume, 0f..1f, "${(project.audioVolume * 100).toInt()}%") { v ->
-        onUpdate { it.copy(audioVolume = v) }
+    if (importedAudio.isNotEmpty()) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(importedAudio, key = { it.id }) { item ->
+                StudioChip(item.title, audio.customAudioUri == item.filePath) { onSelectImported(item) }
+            }
+        }
+    }
+    StudioSlider("Volume", audio.volume, 0f..1f, "${(audio.volume * 100).toInt()}%") { v ->
+        onUpdateAudio(false) { it.copy(volume = v) }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        StudioChip(if (audio.muted) "Muted" else "Mute", audio.muted) { onUpdateAudio(true) { it.copy(muted = !it.muted) } }
+        StudioChip("Fade In ${(audio.fadeInMs / 1000f)}s", audio.fadeInMs > 0) {
+            onUpdateAudio(true) { it.copy(fadeInMs = if (it.fadeInMs > 0) 0L else 1200L) }
+        }
+        StudioChip("Fade Out ${(audio.fadeOutMs / 1000f)}s", audio.fadeOutMs > 0) {
+            onUpdateAudio(true) { it.copy(fadeOutMs = if (it.fadeOutMs > 0) 0L else 1500L) }
+        }
+        StudioChip("Loop", audio.loop) { onUpdateAudio(true) { it.copy(loop = !it.loop) } }
     }
 }
 
 @Composable
-private fun BrandExportControls(
+private fun CanvasInspector(
     project: VideoProject,
-    onUpdate: ((VideoProject) -> VideoProject) -> Unit
+    onUpdateProject: (Boolean, (VideoProject) -> VideoProject) -> Unit
 ) {
+    StudioSlider("Overlay Darkness", project.overlayDarkness, 0.05f..0.78f, "${(project.overlayDarkness * 100).toInt()}%") { d ->
+        onUpdateProject(false) { it.copy(overlayDarkness = d) }
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text("Show Watermark", style = MaterialTheme.typography.bodyMedium, color = IvoryText)
+        Text("Watermark", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
         Switch(
             checked = project.showWatermark,
-            onCheckedChange = { checked -> onUpdate { it.copy(showWatermark = checked) } },
-            colors = SwitchDefaults.colors(checkedThumbColor = ObsidianNight, checkedTrackColor = ChampagneGold)
+            onCheckedChange = { c -> onUpdateProject(true) { it.copy(showWatermark = c) } },
+            colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF04140E), checkedTrackColor = EmeraldAccent)
         )
     }
-
     if (project.showWatermark) {
-        EditorTextField("Watermark Handle / Brand", project.watermarkText) { v ->
-            onUpdate { it.copy(watermarkText = v) }
-        }
-        EditorSlider("Watermark Position", project.watermarkPositionY, 0.10f..0.92f, "${(project.watermarkPositionY * 100).toInt()}%") { v ->
-            onUpdate { it.copy(watermarkPositionY = v) }
-        }
+        OutlinedTextField(
+            value = project.watermarkText,
+            onValueChange = { v -> onUpdateProject(false) { it.copy(watermarkText = v) } },
+            label = { Text("Brand Handle", color = TextSecondary) },
+            singleLine = true,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
     }
+}
 
-    EditorLabel("Export Quality (9:16 Vertical MP4)")
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        ExportResolution.entries.forEach { res ->
-            val selected = project.resolution == res
-            Surface(
-                onClick = { onUpdate { it.copy(resolution = res) } },
-                shape = RoundedCornerShape(12.dp),
-                color = if (selected) ChampagneGold else EmeraldSurfaceElevated,
-                border = BorderStroke(1.dp, if (selected) ChampagneGold else EmeraldBorder),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = res.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (selected) ObsidianNight else IvoryText,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-        }
-    }
-
-    EditorLabel("Frame Rate")
+@Composable
+private fun ExportInspector(
+    project: VideoProject,
+    capabilities: EncoderCapabilities,
+    onUpdateProject: (Boolean, (VideoProject) -> VideoProject) -> Unit
+) {
+    Text("Resolution (9:16 Vertical MP4)", style = MaterialTheme.typography.labelMedium, color = SoftGold)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(24, 30).forEach { fps ->
-            ChoiceChip(
-                label = "$fps FPS",
-                selected = project.fps == fps,
-                onClick = { onUpdate { it.copy(fps = fps) } }
-            )
+        ExportResolution.entries.forEach { res ->
+            val supported = if (res == ExportResolution.FHD_1080P) capabilities.supports1080p else true
+            StudioChip(
+                label = if (supported) res.shortLabel else "${res.shortLabel} (Auto 720p)",
+                selected = project.resolution == res
+            ) { onUpdateProject(true) { it.copy(resolution = res) } }
+        }
+    }
+    Text(
+        "Frame Rate (${if (capabilities.supports60Fps) "60 FPS supported" else "Device max 30 FPS"})",
+        style = MaterialTheme.typography.labelMedium,
+        color = SoftGold
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val options = if (capabilities.supports60Fps) listOf(24, 30, 60) else listOf(24, 30)
+        options.forEach { fps ->
+            StudioChip("$fps FPS", project.fps == fps) { onUpdateProject(true) { it.copy(fps = fps) } }
         }
     }
 }
 
 @Composable
-private fun EditorLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        color = SoftGold,
-        fontWeight = FontWeight.SemiBold
+private fun ToolActionButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = StudioPanelElevated,
+        border = BorderStroke(0.8.dp, StudioDivider),
+        modifier = Modifier.height(44.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, contentDescription = label, tint = TextPrimary, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(5.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+        }
+    }
+}
+
+@Composable
+fun StudioChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = StudioPanelElevated,
+            labelColor = TextSecondary,
+            selectedContainerColor = EmeraldMuted,
+            selectedLabelColor = TextPrimary
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = StudioDivider,
+            selectedBorderColor = EmeraldAccent
+        ),
+        modifier = Modifier.height(40.dp)
     )
 }
 
 @Composable
-private fun EditorSlider(
+private fun StudioSlider(
     label: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
@@ -692,74 +829,18 @@ private fun EditorSlider(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(label, style = MaterialTheme.typography.bodySmall, color = IvoryText)
-            Text(valueLabel, style = MaterialTheme.typography.bodySmall, color = ChampagneGold)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+            Text(valueLabel, style = MaterialTheme.typography.labelSmall, color = ChampagneGold)
         }
         Slider(
-            value = value,
+            value = value.coerceIn(range.start, range.endInclusive),
             onValueChange = onValueChange,
             valueRange = range,
             colors = SliderDefaults.colors(
-                thumbColor = ChampagneGold,
-                activeTrackColor = ChampagneGold,
-                inactiveTrackColor = EmeraldSurfaceElevated
+                thumbColor = EmeraldAccent,
+                activeTrackColor = EmeraldAccent,
+                inactiveTrackColor = StudioPanelElevated
             )
         )
-    }
-}
-
-@Composable
-private fun EditorTextField(
-    label: String,
-    value: String,
-    maxLines: Int = 1,
-    onValueChange: (String) -> Unit
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label, color = SageMuted) },
-        maxLines = maxLines,
-        shape = RoundedCornerShape(12.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = ChampagneGold,
-            unfocusedBorderColor = EmeraldBorder,
-            focusedContainerColor = EmeraldSurfaceElevated,
-            unfocusedContainerColor = EmeraldSurfaceElevated,
-            focusedTextColor = IvoryText,
-            unfocusedTextColor = IvoryText
-        ),
-        modifier = Modifier.fillMaxWidth()
-    )
-}
-
-@Composable
-private fun ColorSwatchRow(
-    swatches: List<Long>,
-    selectedColor: Long,
-    onSelect: (Long) -> Unit
-) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(swatches) { colorHex ->
-            val selected = colorHex == selectedColor
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clickable { onSelect(colorHex) },
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(Color(colorHex))
-                        .border(
-                            width = if (selected) 3.dp else 1.dp,
-                            color = if (selected) ChampagneGold else EmeraldBorder,
-                            shape = CircleShape
-                        )
-                )
-            }
-        }
     }
 }

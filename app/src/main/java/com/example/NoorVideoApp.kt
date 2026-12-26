@@ -3,7 +3,9 @@ package com.example
 import android.app.Application
 import com.example.data.local.NoorDatabase
 import com.example.data.local.SettingsDataStore
+import com.example.data.model.EncoderCapabilities
 import com.example.data.repository.NoorRepository
+import com.example.video.EncoderCapabilitiesDetector
 import com.example.video.VideoExportEngine
 
 class AppContainer(application: Application) {
@@ -15,6 +17,7 @@ class AppContainer(application: Application) {
         settingsStore = settingsStore
     )
     val exportEngine: VideoExportEngine = VideoExportEngine(application)
+    val encoderCapabilities: EncoderCapabilities = EncoderCapabilitiesDetector.detect()
 }
 
 class NoorVideoApp : Application() {

@@ -7,12 +7,15 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [
+        IslamicContentEntity::class,
         VideoProjectEntity::class,
         SavedVideoEntity::class,
         ImportedBackgroundEntity::class,
-        FavoriteContentEntity::class
+        ImportedAudioEntity::class,
+        FavoriteContentEntity::class,
+        FavoriteMediaEntity::class
     ],
-    version = 1,
+    version = 3,
     exportSchema = false
 )
 abstract class NoorDatabase : RoomDatabase() {
@@ -28,7 +31,10 @@ abstract class NoorDatabase : RoomDatabase() {
                     context.applicationContext,
                     NoorDatabase::class.java,
                     "noorvideo_db"
-                ).fallbackToDestructiveMigration(dropAllTables = true).build().also { INSTANCE = it }
+                )
+                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

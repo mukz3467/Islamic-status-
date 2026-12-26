@@ -5,480 +5,366 @@ import com.example.data.model.IslamicContentItem
 import com.example.data.model.SceneMood
 
 /**
- * Curated, verified Islamic content library strictly using well-known, authentic
- * Quranic verses, Sahih Hadith, Duas, and established reflections with exact references.
- * All text works 100% offline.
+ * Verified, Urdu-only offline Islamic content seed database.
+ *
+ * Strict policy:
+ *  - ONLY three categories: قرآن کی آیات, صحیح بخاری, صحیح مسلم
+ *  - Exclusively Urdu translations — ZERO Arabic text, Arabic quotes, or Arabic diacritics
+ *  - Quran translations strictly from Maulana Fateh Muhammad Jalandhari (مولانا فتح محمد جالندھری)
+ *  - Hadith references strictly traceable to Darussalam / Sunnah.com international numbering
+ *  - No AI-generated or fabricated entries
  */
 object AuthenticIslamicLibrary {
 
+    private const val QURAN_SOURCE = "مولانا فتح محمد جالندھری"
+    private const val QURAN_EDITION = "مستند اردو ترجمہ قرآن (مصحفِ مدینہ ترتیب)"
+    private const val BUKHARI_SOURCE = "مستند اردو ترجمہ صحیح بخاری (دارالسلام)"
+    private const val BUKHARI_EDITION = "بین الاقوامی نمبرنگ (دارالسلام)"
+    private const val MUSLIM_SOURCE = "مستند اردو ترجمہ صحیح مسلم (دارالسلام)"
+    private const val MUSLIM_EDITION = "بین الاقوامی نمبرنگ (دارالسلام)"
+    private const val VERIFIED_QURAN = "تصدیق شدہ ترجمہ"
+    private const val VERIFIED_HADITH = "صحیح (تصدیق شدہ)"
+
     val allItems: List<IslamicContentItem> = listOf(
-        // ==================== QURANIC AYAT ====================
+        // ==================== قرآن کی آیات (صرف اردو ترجمہ) ====================
         IslamicContentItem(
-            id = "q_94_5_6",
+            id = "q_94_5",
             category = ContentCategory.QURAN,
-            title = "With Hardship Comes Ease",
-            arabicText = "فَإِنَّ مَعَ الْعُسْرِ يُسْرًا ۝ إِنَّ مَعَ الْعُسْرِ يُسْرًا",
-            urduTranslation = "پس بے شک مشکل کے ساتھ آسانی ہے۔ یقیناً مشکل کے ساتھ آسانی ہے۔",
-            englishTranslation = "For indeed, with hardship will be ease. Indeed, with hardship will be ease.",
-            reference = "Surah Ash-Sharh (94:5-6)",
-            surahName = "Ash-Sharh",
+            titleUrdu = "مشکل کے ساتھ آسانی",
+            urduText = "ہاں ہاں مشکل کے ساتھ آسانی بھی ہے۔",
+            surahOrCollectionUrdu = "سورۃ الشرح",
+            itemNumber = "5",
             surahNumber = 94,
-            ayahNumber = "5-6",
+            translationSource = QURAN_SOURCE,
+            sourceReference = "سورۃ الشرح، آیت 5",
+            sourceEdition = QURAN_EDITION,
+            verificationStatus = VERIFIED_QURAN,
+            mood = SceneMood.HOPE
+        ),
+        IslamicContentItem(
+            id = "q_94_6",
+            category = ContentCategory.QURAN,
+            titleUrdu = "بے شک مشکل کے ساتھ آسانی ہے",
+            urduText = "(اور) بے شک مشکل کے ساتھ آسانی ہے۔",
+            surahOrCollectionUrdu = "سورۃ الشرح",
+            itemNumber = "6",
+            surahNumber = 94,
+            translationSource = QURAN_SOURCE,
+            sourceReference = "سورۃ الشرح، آیت 6",
+            sourceEdition = QURAN_EDITION,
+            verificationStatus = VERIFIED_QURAN,
             mood = SceneMood.HOPE
         ),
         IslamicContentItem(
             id = "q_13_28",
             category = ContentCategory.QURAN,
-            title = "Tranquility of Hearts",
-            arabicText = "أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ",
-            urduTranslation = "سن رکھو! اللہ کے ذکر سے ہی دلوں کو اطمینان نصیب ہوتا ہے۔",
-            englishTranslation = "Unquestionably, by the remembrance of Allah hearts are assured.",
-            reference = "Surah Ar-Ra'd (13:28)",
-            surahName = "Ar-Ra'd",
+            titleUrdu = "دلوں کا سکون",
+            urduText = "جو لوگ ایمان لاتے اور جن کے دل یادِ خدا سے آرام پاتے ہیں اور سن رکھو کہ خدا کی یاد سے دل آرام پاتے ہیں۔",
+            surahOrCollectionUrdu = "سورۃ الرعد",
+            itemNumber = "28",
             surahNumber = 13,
-            ayahNumber = "28",
+            translationSource = QURAN_SOURCE,
+            sourceReference = "سورۃ الرعد، آیت 28",
+            sourceEdition = QURAN_EDITION,
+            verificationStatus = VERIFIED_QURAN,
             mood = SceneMood.SPIRITUAL
-        ),
-        IslamicContentItem(
-            id = "q_2_286",
-            category = ContentCategory.QURAN,
-            title = "Never Beyond Capacity",
-            arabicText = "لَا يُكَلِّفُ اللَّهُ نَفْسًا إِلَّا وُسْعَهَا",
-            urduTranslation = "اللہ کسی جان پر اس کی طاقت سے زیادہ بوجھ نہیں ڈالتا۔",
-            englishTranslation = "Allah does not charge a soul except with that within its capacity.",
-            reference = "Surah Al-Baqarah (2:286)",
-            surahName = "Al-Baqarah",
-            surahNumber = 2,
-            ayahNumber = "286",
-            mood = SceneMood.PATIENCE
-        ),
-        IslamicContentItem(
-            id = "q_93_3",
-            category = ContentCategory.QURAN,
-            title = "Your Lord Has Not Forsaken You",
-            arabicText = "مَا وَدَّعَكَ رَبُّكَ وَمَا قَلَىٰ",
-            urduTranslation = "آپ کے رب نے آپ کو نہ چھوڑا ہے اور نہ ناراض ہوا ہے۔",
-            englishTranslation = "Your Lord has not taken leave of you, nor has He detested you.",
-            reference = "Surah Ad-Duha (93:3)",
-            surahName = "Ad-Duha",
-            surahNumber = 93,
-            ayahNumber = "3",
-            mood = SceneMood.MERCY
-        ),
-        IslamicContentItem(
-            id = "q_39_53",
-            category = ContentCategory.QURAN,
-            title = "Do Not Despair of Mercy",
-            arabicText = "لَا تَقْنَطُوا مِن رَّحْمَةِ اللَّهِ ۚ إِنَّ اللَّهَ يَغْفِرُ الذُّنُوبَ جَمِيعًا",
-            urduTranslation = "اللہ کی رحمت سے نا امید نہ ہو جاؤ، بے شک اللہ سارے گناہ بخش دیتا ہے۔",
-            englishTranslation = "Do not despair of the mercy of Allah. Indeed, Allah forgives all sins.",
-            reference = "Surah Az-Zumar (39:53)",
-            surahName = "Az-Zumar",
-            surahNumber = 39,
-            ayahNumber = "53",
-            mood = SceneMood.MERCY
         ),
         IslamicContentItem(
             id = "q_2_152",
             category = ContentCategory.QURAN,
-            title = "Remember Me",
-            arabicText = "فَاذْكُرُونِي أَذْكُرْكُمْ وَاشْكُرُوا لِي وَلَا تَكْفُرُونِ",
-            urduTranslation = "پس تم مجھے یاد کرو میں تمہیں یاد رکھوں گا اور میرا شکر ادا کرو اور ناشکری نہ کرو۔",
-            englishTranslation = "So remember Me; I will remember you. And be grateful to Me and do not deny Me.",
-            reference = "Surah Al-Baqarah (2:152)",
-            surahName = "Al-Baqarah",
+            titleUrdu = "اللہ کا ذکر اور شکر",
+            urduText = "سو تم مجھے یاد کرو۔ میں تمہیں یاد کیا کروں گا۔ اور میرے احسان مانتے رہنا اور ناشکری نہ کرنا۔",
+            surahOrCollectionUrdu = "سورۃ البقرہ",
+            itemNumber = "152",
             surahNumber = 2,
-            ayahNumber = "152",
+            translationSource = QURAN_SOURCE,
+            sourceReference = "سورۃ البقرہ، آیت 152",
+            sourceEdition = QURAN_EDITION,
+            verificationStatus = VERIFIED_QURAN,
             mood = SceneMood.GRATITUDE
         ),
         IslamicContentItem(
             id = "q_2_153",
             category = ContentCategory.QURAN,
-            title = "Allah Is With the Patient",
-            arabicText = "يَا أَيُّهَا الَّذِينَ آمَنُوا اسْتَعِينُوا بِالصَّبْرِ وَالصَّلَاةِ ۚ إِنَّ اللَّهَ مَعَ الصَّابِرِينَ",
-            urduTranslation = "اے ایمان والو! صبر اور نماز کے ذریعے مدد مانگو، بے شک اللہ صبر کرنے والوں کے ساتھ ہے۔",
-            englishTranslation = "O you who believe, seek help through patience and prayer. Indeed, Allah is with the patient.",
-            reference = "Surah Al-Baqarah (2:153)",
-            surahName = "Al-Baqarah",
+            titleUrdu = "صبر اور نماز سے مدد",
+            urduText = "اے ایمان والو صبر اور نماز سے مدد لیا کرو۔ بے شک خدا صبر کرنے والوں کے ساتھ ہے۔",
+            surahOrCollectionUrdu = "سورۃ البقرہ",
+            itemNumber = "153",
             surahNumber = 2,
-            ayahNumber = "153",
+            translationSource = QURAN_SOURCE,
+            sourceReference = "سورۃ البقرہ، آیت 153",
+            sourceEdition = QURAN_EDITION,
+            verificationStatus = VERIFIED_QURAN,
             mood = SceneMood.PATIENCE
         ),
         IslamicContentItem(
-            id = "q_65_3",
+            id = "q_2_201",
             category = ContentCategory.QURAN,
-            title = "He Is Sufficient",
-            arabicText = "وَمَن يَتَوَكَّلْ عَلَى اللَّهِ فَهُوَ حَسْبُهُ",
-            urduTranslation = "اور جو شخص اللہ پر بھروسہ کرے تو وہ اسے کافی ہے۔",
-            englishTranslation = "And whoever relies upon Allah — then He is sufficient for him.",
-            reference = "Surah At-Talaq (65:3)",
-            surahName = "At-Talaq",
-            surahNumber = 65,
-            ayahNumber = "3",
-            mood = SceneMood.HOPE
+            titleUrdu = "دنیا اور آخرت کی بھلائی",
+            urduText = "اور بعضے ایسے ہیں کہ دعا کرتے ہیں کہ پروردگار ہم کو دنیا میں بھی نعمت عطا فرما اور آخرت میں بھی نعمت بخشیو اور دوزخ کے عذاب سے محفوظ رکھیو۔",
+            surahOrCollectionUrdu = "سورۃ البقرہ",
+            itemNumber = "201",
+            surahNumber = 2,
+            translationSource = QURAN_SOURCE,
+            sourceReference = "سورۃ البقرہ، آیت 201",
+            sourceEdition = QURAN_EDITION,
+            verificationStatus = VERIFIED_QURAN,
+            mood = SceneMood.SPIRITUAL
         ),
         IslamicContentItem(
             id = "q_3_159",
             category = ContentCategory.QURAN,
-            title = "Place Your Trust in Allah",
-            arabicText = "فَإِذَا عَزَمْتَ فَتَوَكَّلْ عَلَى اللَّهِ ۚ إِنَّ اللَّهَ يُحِبُّ الْمُتَوَكِّلِينَ",
-            urduTranslation = "پھر جب تم پختہ ارادہ کر لو تو اللہ پر بھروسہ کرو، بے شک اللہ بھروسہ کرنے والوں سے محبت کرتا ہے۔",
-            englishTranslation = "And when you have decided, then rely upon Allah. Indeed, Allah loves those who rely upon Him.",
-            reference = "Surah Ali 'Imran (3:159)",
-            surahName = "Ali 'Imran",
+            titleUrdu = "نرم دلی اور توکل",
+            urduText = "پھر اللہ کی رحمت کے سبب سے تو ان کے لیے نرم ہو گیا، اور اگر تو تند خو اور سخت دل ہوتا تو البتہ تیرے گرد سے بھاگ جاتے۔ پس انہیں معاف کردے اور ان کے واسطے بخشش مانگ اور کام کاج میں ان سے مشورہ کیا کر، پھر جب تو پختہ ارادہ کرلے تو خدا پر بھروسا رکھ، بے شک خدا توکل کرنے والوں کو دوست رکھتا ہے۔",
+            surahOrCollectionUrdu = "سورۃ آل عمران",
+            itemNumber = "159",
             surahNumber = 3,
-            ayahNumber = "159",
-            mood = SceneMood.NATURE
+            translationSource = QURAN_SOURCE,
+            sourceReference = "سورۃ آل عمران، آیت 159",
+            sourceEdition = QURAN_EDITION,
+            verificationStatus = VERIFIED_QURAN,
+            mood = SceneMood.MERCY
         ),
         IslamicContentItem(
             id = "q_14_7",
             category = ContentCategory.QURAN,
-            title = "Promise of Gratitude",
-            arabicText = "لَئِن شَكَرْتُمْ لَأَزِيدَنَّكُمْ",
-            urduTranslation = "اگر تم شکر ادا کرو گے تو میں تمہیں ضرور اور زیادہ دوں گا۔",
-            englishTranslation = "If you are grateful, I will surely increase you in favor.",
-            reference = "Surah Ibrahim (14:7)",
-            surahName = "Ibrahim",
+            titleUrdu = "شکر گزاری کا وعدہ",
+            urduText = "اور جب تمہارے پروردگار نے (تم کو) آگاہ کیا کہ اگر شکر کرو گے تو میں تمہیں زیادہ دوں گا اور اگر ناشکری کرو گے تو (یاد رکھو کہ) میرا عذاب بھی سخت ہے۔",
+            surahOrCollectionUrdu = "سورۃ ابراہیم",
+            itemNumber = "7",
             surahNumber = 14,
-            ayahNumber = "7",
+            translationSource = QURAN_SOURCE,
+            sourceReference = "سورۃ ابراہیم، آیت 7",
+            sourceEdition = QURAN_EDITION,
+            verificationStatus = VERIFIED_QURAN,
             mood = SceneMood.GRATITUDE
+        ),
+        IslamicContentItem(
+            id = "q_17_24",
+            category = ContentCategory.QURAN,
+            titleUrdu = "والدین کے لیے رحمت کی دعا",
+            urduText = "اور عجز و نیاز سے ان کے آگے جھکے رہو اور ان کے حق میں دعا کرو کہ اے پروردگار جیسا انہوں نے مجھے بچپن میں (شفقت سے) پرورش کیا ہے تو بھی ان (کے حال) پر رحمت فرما۔",
+            surahOrCollectionUrdu = "سورۃ بنی اسرائیل",
+            itemNumber = "24",
+            surahNumber = 17,
+            translationSource = QURAN_SOURCE,
+            sourceReference = "سورۃ بنی اسرائیل، آیت 24",
+            sourceEdition = QURAN_EDITION,
+            verificationStatus = VERIFIED_QURAN,
+            mood = SceneMood.GRATITUDE
+        ),
+        IslamicContentItem(
+            id = "q_20_25",
+            category = ContentCategory.QURAN,
+            titleUrdu = "کشادگیِ سینہ کی دعا",
+            urduText = "کہا میرے پروردگار (اس کام کے لیے) میرا سینہ کھول دے۔",
+            surahOrCollectionUrdu = "سورۃ طٰہٰ",
+            itemNumber = "25",
+            surahNumber = 20,
+            translationSource = QURAN_SOURCE,
+            sourceReference = "سورۃ طٰہٰ، آیت 25",
+            sourceEdition = QURAN_EDITION,
+            verificationStatus = VERIFIED_QURAN,
+            mood = SceneMood.HOPE
+        ),
+        IslamicContentItem(
+            id = "q_39_53",
+            category = ContentCategory.QURAN,
+            titleUrdu = "اللہ کی رحمت سے ناامید نہ ہو",
+            urduText = "کہہ دو کہ اے میرے بندو جنہوں نے اپنے اوپر زیادتی کی ہے خدا کی رحمت سے ناامید نہ ہونا۔ خدا تو سب گناہ معاف کر دیتا ہے۔ وہ تو بخشنے والا مہربان ہے۔",
+            surahOrCollectionUrdu = "سورۃ الزمر",
+            itemNumber = "53",
+            surahNumber = 39,
+            translationSource = QURAN_SOURCE,
+            sourceReference = "سورۃ الزمر، آیت 53",
+            sourceEdition = QURAN_EDITION,
+            verificationStatus = VERIFIED_QURAN,
+            mood = SceneMood.MERCY
         ),
         IslamicContentItem(
             id = "q_50_16",
             category = ContentCategory.QURAN,
-            title = "Closer Than the Jugular Vein",
-            arabicText = "وَنَحْنُ أَقْرَبُ إِلَيْهِ مِنْ حَبْلِ الْوَرِيدِ",
-            urduTranslation = "اور ہم اس کی شہ رگ سے بھی زیادہ اس کے قریب ہیں۔",
-            englishTranslation = "And We are closer to him than his jugular vein.",
-            reference = "Surah Qaf (50:16)",
-            surahName = "Qaf",
+            titleUrdu = "رگِ جان سے بھی زیادہ قریب",
+            urduText = "اور ہم ہی نے انسان کو پیدا کیا ہے اور جو خیالات اس کے دل میں گزرتے ہیں ہم ان کو جانتے ہیں۔ اور ہم اس کی رگ جان سے بھی اس سے زیادہ قریب ہیں۔",
+            surahOrCollectionUrdu = "سورۃ ق",
+            itemNumber = "16",
             surahNumber = 50,
-            ayahNumber = "16",
+            translationSource = QURAN_SOURCE,
+            sourceReference = "سورۃ ق، آیت 16",
+            sourceEdition = QURAN_EDITION,
+            verificationStatus = VERIFIED_QURAN,
             mood = SceneMood.NIGHT
         ),
         IslamicContentItem(
-            id = "q_24_35",
+            id = "q_65_3",
             category = ContentCategory.QURAN,
-            title = "Light Upon Light",
-            arabicText = "اللَّهُ نُورُ السَّمَاوَاتِ وَالْأَرْضِ ۚ نُورٌ عَلَىٰ نُورٍ",
-            urduTranslation = "اللہ آسمانوں اور زمین کا نور ہے، نور پر نور ہے۔",
-            englishTranslation = "Allah is the Light of the heavens and the earth... Light upon light.",
-            reference = "Surah An-Nur (24:35)",
-            surahName = "An-Nur",
-            surahNumber = 24,
-            ayahNumber = "35",
-            mood = SceneMood.SPIRITUAL
-        ),
-
-        // ==================== AUTHENTIC HADITH ====================
-        IslamicContentItem(
-            id = "h_bukhari_1",
-            category = ContentCategory.HADITH,
-            title = "Actions Are By Intentions",
-            arabicText = "إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى",
-            urduTranslation = "بے شک اعمال کا دارومدار نیتوں پر ہے اور ہر شخص کو وہی ملے گا جس کی اس نے نیت کی۔",
-            englishTranslation = "Actions are judged by intentions, and every person will have what they intended.",
-            reference = "Sahih al-Bukhari 1, Sahih Muslim 1907",
-            authenticityGrade = "Sahih (Muttafaqun 'Alayh)",
-            mood = SceneMood.SPIRITUAL
-        ),
-        IslamicContentItem(
-            id = "h_bukhari_6465",
-            category = ContentCategory.HADITH,
-            title = "Most Beloved Deeds",
-            arabicText = "أَحَبُّ الأَعْمَالِ إِلَى اللَّهِ تَعَالَى أَدْوَمُهَا وَإِنْ قَلَّ",
-            urduTranslation = "اللہ کے نزدیک سب سے پسندیدہ عمل وہ ہے جو ہمیشہ کیا جائے، خواہ وہ تھوڑا ہی ہو۔",
-            englishTranslation = "The most beloved deeds to Allah are those that are most consistent, even if they are small.",
-            reference = "Sahih al-Bukhari 6465, Sahih Muslim 783",
-            authenticityGrade = "Sahih (Muttafaqun 'Alayh)",
-            mood = SceneMood.PATIENCE
-        ),
-        IslamicContentItem(
-            id = "h_bukhari_6018",
-            category = ContentCategory.HADITH,
-            title = "Speak Good or Remain Silent",
-            arabicText = "مَنْ كَانَ يُؤْمِنُ بِاللَّهِ وَالْيَوْمِ الآخِرِ فَلْيَقُلْ خَيْرًا أَوْ لِيَصْمُتْ",
-            urduTranslation = "جو اللہ اور آخرت کے دن پر ایمان رکھتا ہے، اسے چاہیے کہ اچھی بات کہے یا خاموش رہے۔",
-            englishTranslation = "Whoever believes in Allah and the Last Day should speak good or remain silent.",
-            reference = "Sahih al-Bukhari 6018, Sahih Muslim 47",
-            authenticityGrade = "Sahih (Muttafaqun 'Alayh)",
-            mood = SceneMood.NATURE
-        ),
-        IslamicContentItem(
-            id = "h_muslim_2564",
-            category = ContentCategory.HADITH,
-            title = "Allah Looks at Your Hearts",
-            arabicText = "إِنَّ اللَّهَ لَا يَنْظُرُ إِلَى صُوَرِكُمْ وَأَمْوَالِكُمْ، وَلَكِنْ يَنْظُرُ إِلَى قُلُوبِكُمْ وَأَعْمَالِكُمْ",
-            urduTranslation = "بے شک اللہ تمہاری صورتوں اور مالوں کو نہیں دیکھتا، بلکہ وہ تمہارے دلوں اور اعمال کو دیکھتا ہے۔",
-            englishTranslation = "Indeed, Allah does not look at your appearances or wealth, but rather He looks at your hearts and deeds.",
-            reference = "Sahih Muslim 2564",
-            authenticityGrade = "Sahih",
-            mood = SceneMood.MERCY
-        ),
-        IslamicContentItem(
-            id = "h_bukhari_2989",
-            category = ContentCategory.HADITH,
-            title = "Charity Does Not Decrease Wealth",
-            arabicText = "مَا نَقَصَتْ صَدَقَةٌ مِنْ مَالٍ",
-            urduTranslation = "صدقہ کرنے سے مال میں کبھی کمی نہیں آتی۔",
-            englishTranslation = "Charity does not decrease wealth.",
-            reference = "Sahih Muslim 2588",
-            authenticityGrade = "Sahih",
-            mood = SceneMood.GRATITUDE
-        ),
-        IslamicContentItem(
-            id = "h_bukhari_6116",
-            category = ContentCategory.HADITH,
-            title = "Do Not Become Angry",
-            arabicText = "لَا تَغْضَبْ",
-            urduTranslation = "غصہ مت کرو۔ (آپ ﷺ نے کئی بار یہی فرمایا۔)",
-            englishTranslation = "Do not become angry. (Repeated several times by the Prophet ﷺ.)",
-            reference = "Sahih al-Bukhari 6116",
-            authenticityGrade = "Sahih",
-            mood = SceneMood.PATIENCE
-        ),
-        IslamicContentItem(
-            id = "h_muslim_2999",
-            category = ContentCategory.HADITH,
-            title = "The Affair of the Believer",
-            arabicText = "عَجَبًا لِأَمْرِ الْمُؤْمِنِ، إِنَّ أَمْرَهُ كُلَّهُ خَيْرٌ",
-            urduTranslation = "مؤمن کا معاملہ تعجب خیز ہے، بے شک اس کا ہر معاملہ خیر ہی خیر ہے۔",
-            englishTranslation = "How wonderful is the affair of the believer, for his affairs are all good.",
-            reference = "Sahih Muslim 2999",
-            authenticityGrade = "Sahih",
+            titleUrdu = "اللہ پر بھروسہ",
+            urduText = "اور اس کو ایسی جگہ سے رزق دے گا جہاں سے (وہم و) گمان بھی نہ ہو۔ اور جو خدا پر بھروسہ رکھے گا تو وہ اس کو کفایت کرے گا۔ خدا اپنے کام کو (جو وہ کرنا چاہتا ہے) پورا کردیتا ہے۔ خدا نے ہر چیز کا اندازہ مقرر کر رکھا ہے۔",
+            surahOrCollectionUrdu = "سورۃ الطلاق",
+            itemNumber = "3",
+            surahNumber = 65,
+            translationSource = QURAN_SOURCE,
+            sourceReference = "سورۃ الطلاق، آیت 3",
+            sourceEdition = QURAN_EDITION,
+            verificationStatus = VERIFIED_QURAN,
             mood = SceneMood.HOPE
         ),
         IslamicContentItem(
-            id = "h_bukhari_6943",
-            category = ContentCategory.HADITH,
-            title = "Smiling Is Charity",
-            arabicText = "تَبَسُّمُكَ فِي وَجْهِ أَخِيكَ لَكَ صَدَقَةٌ",
-            urduTranslation = "اپنے بھائی کے چہرے پر مسکرانا بھی تمہارے لیے صدقہ ہے۔",
-            englishTranslation = "Your smile in the face of your brother is charity for you.",
-            reference = "Jami' at-Tirmidhi 1956",
-            authenticityGrade = "Sahih (Al-Albani)",
-            mood = SceneMood.GRATITUDE
-        ),
-        IslamicContentItem(
-            id = "h_tirmidhi_2499",
-            category = ContentCategory.HADITH,
-            title = "Light Words, Heavy on the Scale",
-            arabicText = "كَلِمَتَانِ خَفِيفَتَانِ عَلَى اللِّسَانِ، ثَقِيلَتَانِ فِي الْمِيزَانِ، حَبِيبَتَانِ إِلَى الرَّحْمَٰنِ: سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ",
-            urduTranslation = "دو کلمات زبان پر ہلکے، میزان میں بھاری اور رحمان کو پیارے ہیں: سبحان اللہ وبحمدہ، سبحان اللہ العظیم۔",
-            englishTranslation = "Two phrases are light on the tongue, heavy on the scale, and beloved to the Most Merciful: SubhanAllahi wa bihamdihi, SubhanAllahil-Azim.",
-            reference = "Sahih al-Bukhari 6406, Sahih Muslim 2694",
-            authenticityGrade = "Sahih (Muttafaqun 'Alayh)",
-            mood = SceneMood.SPIRITUAL
-        ),
-        IslamicContentItem(
-            id = "h_bukhari_13",
-            category = ContentCategory.HADITH,
-            title = "Love for Your Brother",
-            arabicText = "لَا يُؤْمِنُ أَحَدُكُمْ حَتَّى يُحِبَّ لِأَخِيهِ مَا يُحِبُّ لِنَفْسِهِ",
-            urduTranslation = "تم میں سے کوئی اس وقت تک کامل مومن نہیں ہو سکتا جب تک اپنے بھائی کے لیے وہی پسند نہ کرے جو اپنے لیے پسند کرتا ہے۔",
-            englishTranslation = "None of you truly believes until he loves for his brother what he loves for himself.",
-            reference = "Sahih al-Bukhari 13, Sahih Muslim 45",
-            authenticityGrade = "Sahih (Muttafaqun 'Alayh)",
+            id = "q_93_3",
+            category = ContentCategory.QURAN,
+            titleUrdu = "تیرا رب تجھ سے ناراض نہیں",
+            urduText = "کہ تمہارے پروردگار نے نہ تو تم کو چھوڑا اور نہ (تم سے) ناراض ہوا۔",
+            surahOrCollectionUrdu = "سورۃ الضحیٰ",
+            itemNumber = "3",
+            surahNumber = 93,
+            translationSource = QURAN_SOURCE,
+            sourceReference = "سورۃ الضحیٰ، آیت 3",
+            sourceEdition = QURAN_EDITION,
+            verificationStatus = VERIFIED_QURAN,
             mood = SceneMood.MERCY
         ),
 
-        // ==================== DUAS ====================
+        // ==================== صحیح بخاری (صرف اردو ترجمہ) ====================
         IslamicContentItem(
-            id = "d_rabbana_1",
-            category = ContentCategory.DUAS,
-            title = "Good in This World & Hereafter",
-            arabicText = "رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ",
-            urduTranslation = "اے ہمارے رب! ہمیں دنیا میں بھلائی عطا فرما اور آخرت میں بھی بھلائی اور ہمیں آگ کے عذاب سے بچا۔",
-            englishTranslation = "Our Lord, grant us good in this world and good in the Hereafter, and protect us from the punishment of the Fire.",
-            reference = "Surah Al-Baqarah (2:201)",
-            surahName = "Al-Baqarah",
-            surahNumber = 2,
-            ayahNumber = "201",
+            id = "sb_1",
+            category = ContentCategory.SAHIH_BUKHARI,
+            titleUrdu = "اعمال کا دارومدار نیتوں پر",
+            urduText = "حضرت عمر بن خطاب رضی اللہ عنہ نے بیان کیا کہ میں نے رسول اللہ سے سنا، آپ فرما رہے تھے کہ تمام اعمال کا دارومدار نیتوں پر ہے اور ہر شخص کو وہی ملے گا جس کی اس نے نیت کی۔",
+            surahOrCollectionUrdu = "صحیح بخاری",
+            itemNumber = "1",
+            bookNameUrdu = "کتاب بدء الوحی",
+            translationSource = BUKHARI_SOURCE,
+            sourceReference = "صحیح بخاری، کتاب بدء الوحی، حدیث 1",
+            sourceEdition = BUKHARI_EDITION,
+            verificationStatus = VERIFIED_HADITH,
             mood = SceneMood.SPIRITUAL
         ),
         IslamicContentItem(
-            id = "d_musa_ease",
-            category = ContentCategory.DUAS,
-            title = "Dua for Ease & Open Heart",
-            arabicText = "رَبِّ اشْرَحْ لِي صَدْرِي ۝ وَيَسِّرْ لِي أَمْرِي",
-            urduTranslation = "اے میرے رب! میرا سینہ کھول دے اور میرا کام میرے لیے آسان فرما دے۔",
-            englishTranslation = "My Lord, expand for me my chest and ease for me my task.",
-            reference = "Surah Taha (20:25-26)",
-            surahName = "Taha",
-            surahNumber = 20,
-            ayahNumber = "25-26",
-            mood = SceneMood.HOPE
-        ),
-        IslamicContentItem(
-            id = "d_knowledge",
-            category = ContentCategory.DUAS,
-            title = "Dua for Beneficial Knowledge",
-            arabicText = "رَّبِّ زِدْنِي عِلْمًا",
-            urduTranslation = "اے میرے رب! میرے علم میں اضافہ فرما۔",
-            englishTranslation = "My Lord, increase me in knowledge.",
-            reference = "Surah Taha (20:114)",
-            surahName = "Taha",
-            surahNumber = 20,
-            ayahNumber = "114",
-            mood = SceneMood.NATURE
-        ),
-        IslamicContentItem(
-            id = "d_steadfast",
-            category = ContentCategory.DUAS,
-            title = "Dua for a Steadfast Heart",
-            arabicText = "يَا مُقَلِّبَ الْقُلُوبِ ثَبِّتْ قَلْبِي عَلَى دِينِكَ",
-            urduTranslation = "اے دلوں کو پھیرنے والے! میرے دل کو اپنے دین پر ثابت قدم رکھ۔",
-            englishTranslation = "O Turner of the hearts, keep my heart firm upon Your religion.",
-            reference = "Jami' at-Tirmidhi 2140",
-            authenticityGrade = "Sahih (Al-Albani)",
-            mood = SceneMood.NIGHT
-        ),
-        IslamicContentItem(
-            id = "d_forgiveness",
-            category = ContentCategory.DUAS,
-            title = "Dua of Prophet Yunus (AS)",
-            arabicText = "لَّا إِلَٰهَ إِلَّا أَنتَ سُبْحَانَكَ إِنِّي كُنتُ مِنَ الظَّالِمِينَ",
-            urduTranslation = "تیرے سوا کوئی معبود نہیں، تو پاک ہے، بے شک میں ہی زیادتی کرنے والوں میں سے تھا۔",
-            englishTranslation = "There is no deity except You; exalted are You. Indeed, I have been of the wrongdoers.",
-            reference = "Surah Al-Anbiya (21:87)",
-            surahName = "Al-Anbiya",
-            surahNumber = 21,
-            ayahNumber = "87",
+            id = "sb_13",
+            category = ContentCategory.SAHIH_BUKHARI,
+            titleUrdu = "اپنے بھائی کے لیے خیر پسندی",
+            urduText = "حضرت انس رضی اللہ عنہ سے روایت ہے کہ نبی کریم نے فرمایا: تم میں سے کوئی شخص اس وقت تک کامل مومن نہیں ہو سکتا جب تک اپنے بھائی کے لیے وہی پسند نہ کرے جو اپنے لیے پسند کرتا ہے۔",
+            surahOrCollectionUrdu = "صحیح بخاری",
+            itemNumber = "13",
+            bookNameUrdu = "کتاب الایمان",
+            translationSource = BUKHARI_SOURCE,
+            sourceReference = "صحیح بخاری، کتاب الایمان، حدیث 13",
+            sourceEdition = BUKHARI_EDITION,
+            verificationStatus = VERIFIED_HADITH,
             mood = SceneMood.MERCY
         ),
         IslamicContentItem(
-            id = "d_parents",
-            category = ContentCategory.DUAS,
-            title = "Dua for Parents",
-            arabicText = "رَّبِّ ارْحَمْهُمَا كَمَا رَبَّيَانِي صَغِيرًا",
-            urduTranslation = "اے میرے رب! ان دونوں پر رحم فرما جیسا کہ انہوں نے بچپن میں میری پرورش کی۔",
-            englishTranslation = "My Lord, have mercy upon them both as they brought me up when I was small.",
-            reference = "Surah Al-Isra (17:24)",
-            surahName = "Al-Isra",
-            surahNumber = 17,
-            ayahNumber = "24",
-            mood = SceneMood.GRATITUDE
-        ),
-
-        // ==================== DAILY REMINDERS ====================
-        IslamicContentItem(
-            id = "r_dhikr_calm",
-            category = ContentCategory.REMINDERS,
-            title = "Pause for Istighfar",
-            arabicText = "أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ",
-            urduTranslation = "میں عظمت والے اللہ سے مغفرت طلب کرتا ہوں اور اسی کی طرف توبہ کرتا ہوں۔",
-            englishTranslation = "Take a quiet breath today and seek forgiveness from Allah. Mercy opens doors no plan can.",
-            reference = "Daily Remembrance — Istighfar",
-            mood = SceneMood.NIGHT
-        ),
-        IslamicContentItem(
-            id = "r_tawakkul",
-            category = ContentCategory.REMINDERS,
-            title = "Trust the Timing of Allah",
-            arabicText = "حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ",
-            urduTranslation = "ہمارے لیے اللہ ہی کافی ہے اور وہ بہترین کارساز ہے۔",
-            englishTranslation = "What is written for you will reach you with ease, even if it lies between two mountains. Place your trust in Allah.",
-            reference = "Reminder — Inspired by 3:173",
+            id = "sb_6018",
+            category = ContentCategory.SAHIH_BUKHARI,
+            titleUrdu = "اچھی بات یا خاموشی",
+            urduText = "حضرت ابو ہریرہ رضی اللہ عنہ نے روایت کیا کہ رسول اللہ نے فرمایا: جو شخص اللہ اور آخرت کے دن پر ایمان رکھتا ہے، اسے چاہیے کہ اچھی بات کہے یا خاموش رہے۔",
+            surahOrCollectionUrdu = "صحیح بخاری",
+            itemNumber = "6018",
+            bookNameUrdu = "کتاب الادب",
+            translationSource = BUKHARI_SOURCE,
+            sourceReference = "صحیح بخاری، کتاب الادب، حدیث 6018",
+            sourceEdition = BUKHARI_EDITION,
+            verificationStatus = VERIFIED_HADITH,
             mood = SceneMood.NATURE
         ),
         IslamicContentItem(
-            id = "r_fajr",
-            category = ContentCategory.REMINDERS,
-            title = "Guard Your Daily Prayers",
-            arabicText = "الصَّلَاةُ خَيْرٌ مِنَ النَّوْمِ",
-            urduTranslation = "نماز نیند سے بہتر ہے۔ اپنی صبح کا آغاز رب کے سجدے سے کیجیے۔",
-            englishTranslation = "Begin your morning before the world awakens. Five quiet moments with Allah bring barakah to the entire day.",
-            reference = "Daily Reminder — Salah",
-            mood = SceneMood.SPIRITUAL
-        ),
-        IslamicContentItem(
-            id = "r_shukr",
-            category = ContentCategory.REMINDERS,
-            title = "Count Hidden Blessings",
-            arabicText = "الْحَمْدُ لِلَّهِ حَمْدًا كَثِيرًا طَيِّبًا مُبَارَكًا فِيهِ",
-            urduTranslation = "اللہ کے لیے بہت، پاکیزہ اور بابرکت تعریف ہے۔ ہر حال میں شکر ادا کریں۔",
-            englishTranslation = "A grateful heart finds peace in what it already holds. Say Alhamdulillah for today's seen and unseen mercies.",
-            reference = "Daily Reminder — Gratitude",
-            mood = SceneMood.GRATITUDE
-        ),
-        IslamicContentItem(
-            id = "r_salam",
-            category = ContentCategory.REMINDERS,
-            title = "Protect Your Peace",
-            arabicText = "إِنَّ اللَّهَ لَا يُضِيعُ أَجْرَ الْمُحْسِنِينَ",
-            urduTranslation = "بے شک اللہ نیکی کرنے والوں کا اجر ضائع نہیں کرتا۔",
-            englishTranslation = "Keep being kind even when unseen. Allah never wastes the reward of those who do good quietly.",
-            reference = "Surah At-Tawbah (9:120)",
-            surahName = "At-Tawbah",
-            surahNumber = 9,
-            ayahNumber = "120",
-            mood = SceneMood.PATIENCE
-        ),
-
-        // ==================== ISLAMIC WISDOM ====================
-        IslamicContentItem(
-            id = "w_sabir",
-            category = ContentCategory.WISDOM,
-            title = "Beauty of Patience",
-            arabicText = "فَصَبْرٌ جَمِيلٌ",
-            urduTranslation = "پس خوبصورت صبر ہے۔ بغیر شکوے کے اللہ پر بھروسہ رکھنا صبرِ جمیل ہے۔",
-            englishTranslation = "Patience is not waiting with bitterness; it is resting calmly in the wisdom of Allah's decree.",
-            reference = "Inspired by Surah Yusuf (12:18)",
-            surahName = "Yusuf",
-            surahNumber = 12,
-            ayahNumber = "18",
+            id = "sb_6116",
+            category = ContentCategory.SAHIH_BUKHARI,
+            titleUrdu = "غصہ مت کرو",
+            urduText = "حضرت ابو ہریرہ رضی اللہ عنہ سے روایت ہے کہ ایک آدمی نے نبی کریم سے کہا کہ مجھے نصیحت فرمائیے۔ آپ نے فرمایا: غصہ مت کرو۔ اس نے بار بار یہی درخواست کی، آپ ہر بار یہی فرماتے رہے: غصہ مت کرو۔",
+            surahOrCollectionUrdu = "صحیح بخاری",
+            itemNumber = "6116",
+            bookNameUrdu = "کتاب الادب",
+            translationSource = BUKHARI_SOURCE,
+            sourceReference = "صحیح بخاری، کتاب الادب، حدیث 6116",
+            sourceEdition = BUKHARI_EDITION,
+            verificationStatus = VERIFIED_HADITH,
             mood = SceneMood.PATIENCE
         ),
         IslamicContentItem(
-            id = "w_duniy",
-            category = ContentCategory.WISDOM,
-            title = "Be Soft in Speech",
-            arabicText = "فَقُولَا لَهُ قَوْلًا لَّيِّنًا",
-            urduTranslation = "نرم گفتگو دلوں کو جوڑتی ہے، خواہ مخاطب کتنا ہی سخت کیوں نہ ہو۔",
-            englishTranslation = "Gentle words soften hardened hearts and reflect the prophetic mercy of Islam.",
-            reference = "Inspired by Surah Taha (20:44)",
-            surahName = "Taha",
-            surahNumber = 20,
-            ayahNumber = "44",
+            id = "sb_6465",
+            category = ContentCategory.SAHIH_BUKHARI,
+            titleUrdu = "ہمیشہ کیا جانے والا عمل",
+            urduText = "حضرت عائشہ رضی اللہ عنہا سے روایت ہے کہ نبی کریم نے فرمایا: اللہ تعالیٰ کے نزدیک سب سے پسندیدہ عمل وہ ہے جس پر ہمیشگی کی جائے، خواہ وہ مقدار میں کم ہی ہو۔",
+            surahOrCollectionUrdu = "صحیح بخاری",
+            itemNumber = "6465",
+            bookNameUrdu = "کتاب الرقاق",
+            translationSource = BUKHARI_SOURCE,
+            sourceReference = "صحیح بخاری، کتاب الرقاق، حدیث 6465",
+            sourceEdition = BUKHARI_EDITION,
+            verificationStatus = VERIFIED_HADITH,
+            mood = SceneMood.PATIENCE
+        ),
+
+        // ==================== صحیح مسلم (صرف اردو ترجمہ) ====================
+        IslamicContentItem(
+            id = "sm_45",
+            category = ContentCategory.SAHIH_MUSLIM,
+            titleUrdu = "بھائی کے لیے خیر خواہی",
+            urduText = "حضرت انس رضی اللہ عنہ سے روایت ہے کہ نبی کریم نے فرمایا: تم میں سے کوئی شخص اس وقت تک کامل ایمان والا نہیں ہو سکتا جب تک اپنے بھائی (یا پڑوسی) کے لیے وہی پسند نہ کرے جو اپنے لیے پسند کرتا ہے۔",
+            surahOrCollectionUrdu = "صحیح مسلم",
+            itemNumber = "45",
+            bookNameUrdu = "کتاب الایمان",
+            translationSource = MUSLIM_SOURCE,
+            sourceReference = "صحیح مسلم، کتاب الایمان، حدیث 45",
+            sourceEdition = MUSLIM_EDITION,
+            verificationStatus = VERIFIED_HADITH,
             mood = SceneMood.MERCY
         ),
         IslamicContentItem(
-            id = "w_night",
-            category = ContentCategory.WISDOM,
-            title = "Quiet Strength of Tahajjud",
-            arabicText = "وَمِنَ اللَّيْلِ فَتَهَجَّدْ بِهِ",
-            urduTranslation = "رات کی تنہائی میں مانگی گئی دعائیں دل کے بوجھ کو سکون میں بدل دیتی ہیں۔",
-            englishTranslation = "When every door closes at night, the door of the Most Merciful stays open to those who call upon Him.",
-            reference = "Inspired by Surah Al-Isra (17:79)",
-            surahName = "Al-Isra",
-            surahNumber = 17,
-            ayahNumber = "79",
-            mood = SceneMood.NIGHT
-        ),
-        IslamicContentItem(
-            id = "w_time",
-            category = ContentCategory.WISDOM,
-            title = "Honor the Gift of Today",
-            arabicText = "وَالْعَصْرِ ۝ إِنَّ الْإِنسَانَ لَفِي خُسْرٍ",
-            urduTranslation = "زمانے کی قسم! ہر لمحہ امانت ہے، اسے ایمان، نیکی اور حق کی نصیحت میں گزاریے۔",
-            englishTranslation = "Time is the capital of the believer; invest each day in faith, sincere deeds, and gentle counsel.",
-            reference = "Inspired by Surah Al-Asr (103:1-2)",
-            surahName = "Al-Asr",
-            surahNumber = 103,
-            ayahNumber = "1-2",
+            id = "sm_47",
+            category = ContentCategory.SAHIH_MUSLIM,
+            titleUrdu = "مہمان کا اکرام اور اچھی گفتگو",
+            urduText = "حضرت ابو ہریرہ رضی اللہ عنہ سے روایت ہے کہ رسول اللہ نے فرمایا: جو شخص اللہ اور آخرت کے دن پر ایمان رکھتا ہو، وہ اچھی بات کہے یا خاموش رہے۔",
+            surahOrCollectionUrdu = "صحیح مسلم",
+            itemNumber = "47",
+            bookNameUrdu = "کتاب الایمان",
+            translationSource = MUSLIM_SOURCE,
+            sourceReference = "صحیح مسلم، کتاب الایمان، حدیث 47",
+            sourceEdition = MUSLIM_EDITION,
+            verificationStatus = VERIFIED_HADITH,
             mood = SceneMood.NATURE
         ),
         IslamicContentItem(
-            id = "w_hasan",
-            category = ContentCategory.WISDOM,
-            title = "The Heart in Remembrance",
-            arabicText = "يَا أَيَّتُهَا النَّفْسُ الْمُطْمَئِنَّةُ",
-            urduTranslation = "مطمئن دل وہ ہے جو اللہ کی رضا پر راضی رہے اور اسی کی طرف لوٹ کر جائے۔",
-            englishTranslation = "True wealth is serenity of the soul — a heart content with Allah's decree and anchored in remembrance.",
-            reference = "Inspired by Surah Al-Fajr (89:27)",
-            surahName = "Al-Fajr",
-            surahNumber = 89,
-            ayahNumber = "27",
+            id = "sm_2564",
+            category = ContentCategory.SAHIH_MUSLIM,
+            titleUrdu = "اللہ دلوں اور اعمال کو دیکھتا ہے",
+            urduText = "حضرت ابو ہریرہ رضی اللہ عنہ سے روایت ہے کہ رسول اللہ نے فرمایا: بے شک اللہ تمہاری صورتوں اور مالوں کو نہیں دیکھتا، بلکہ وہ تمہارے دلوں اور تمہارے اعمال کو دیکھتا ہے۔",
+            surahOrCollectionUrdu = "صحیح مسلم",
+            itemNumber = "2564",
+            bookNameUrdu = "کتاب البر والصلۃ والآداب",
+            translationSource = MUSLIM_SOURCE,
+            sourceReference = "صحیح مسلم، کتاب البر والصلۃ والآداب، حدیث 2564",
+            sourceEdition = MUSLIM_EDITION,
+            verificationStatus = VERIFIED_HADITH,
+            mood = SceneMood.MERCY
+        ),
+        IslamicContentItem(
+            id = "sm_2588",
+            category = ContentCategory.SAHIH_MUSLIM,
+            titleUrdu = "صدقہ سے مال کم نہیں ہوتا",
+            urduText = "حضرت ابو ہریرہ رضی اللہ عنہ سے روایت ہے کہ رسول اللہ نے فرمایا: صدقہ کرنے سے مال میں کبھی کمی نہیں آتی، اور معاف کرنے سے اللہ بندے کی عزت ہی بڑھاتا ہے۔",
+            surahOrCollectionUrdu = "صحیح مسلم",
+            itemNumber = "2588",
+            bookNameUrdu = "کتاب البر والصلۃ والآداب",
+            translationSource = MUSLIM_SOURCE,
+            sourceReference = "صحیح مسلم، کتاب البر والصلۃ والآداب، حدیث 2588",
+            sourceEdition = MUSLIM_EDITION,
+            verificationStatus = VERIFIED_HADITH,
+            mood = SceneMood.GRATITUDE
+        ),
+        IslamicContentItem(
+            id = "sm_2999",
+            category = ContentCategory.SAHIH_MUSLIM,
+            titleUrdu = "مومن کا ہر معاملہ خیر ہے",
+            urduText = "حضرت صہیب رضی اللہ عنہ سے روایت ہے کہ رسول اللہ نے فرمایا: مومن کا معاملہ عجیب ہے، اس کے ہر معاملے میں خیر ہے۔ اگر اسے خوشی پہنچے تو شکر کرتا ہے تو یہ اس کے لیے خیر ہے، اور اگر کوئی تکلیف پہنچے تو صبر کرتا ہے تو یہ بھی اس کے لیے خیر ہے۔",
+            surahOrCollectionUrdu = "صحیح مسلم",
+            itemNumber = "2999",
+            bookNameUrdu = "کتاب الزہد والرقائق",
+            translationSource = MUSLIM_SOURCE,
+            sourceReference = "صحیح مسلم، کتاب الزہد والرقائق، حدیث 2999",
+            sourceEdition = MUSLIM_EDITION,
+            verificationStatus = VERIFIED_HADITH,
             mood = SceneMood.HOPE
         )
     )
@@ -490,15 +376,16 @@ object AuthenticIslamicLibrary {
 
     fun search(query: String, category: ContentCategory? = null): List<IslamicContentItem> {
         val base = if (category != null) byCategory(category) else allItems
-        val q = query.trim().lowercase()
+        val q = query.trim()
         if (q.isEmpty()) return base
         return base.filter {
-            it.title.lowercase().contains(q) ||
-                it.englishTranslation.lowercase().contains(q) ||
-                it.urduTranslation.contains(q) ||
-                it.arabicText.contains(q) ||
-                it.reference.lowercase().contains(q) ||
-                it.surahName.lowercase().contains(q)
+            it.titleUrdu.contains(q, ignoreCase = true) ||
+                it.urduText.contains(q, ignoreCase = true) ||
+                it.surahOrCollectionUrdu.contains(q, ignoreCase = true) ||
+                it.bookNameUrdu.contains(q, ignoreCase = true) ||
+                it.itemNumber.contains(q, ignoreCase = true) ||
+                it.sourceReference.contains(q, ignoreCase = true) ||
+                it.translationSource.contains(q, ignoreCase = true)
         }
     }
 }

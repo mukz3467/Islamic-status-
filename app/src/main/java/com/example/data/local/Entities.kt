@@ -1,17 +1,72 @@
 package com.example.data.local
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
-import com.example.data.model.AmbientSound
-import com.example.data.model.AnimationStyle
 import com.example.data.model.BackgroundCategory
 import com.example.data.model.BackgroundScene
+import com.example.data.model.ContentCategory
 import com.example.data.model.ExportResolution
-import com.example.data.model.FontChoice
-import com.example.data.model.LanguageMode
+import com.example.data.model.ImportedAudioItem
+import com.example.data.model.IslamicContentItem
 import com.example.data.model.SavedVideo
-import com.example.data.model.TextStylePreset
+import com.example.data.model.SceneMood
+import com.example.data.model.TypographyPreset
 import com.example.data.model.VideoProject
+
+@Entity(
+    tableName = "islamic_content",
+    indices = [Index(value = ["category"]), Index(value = ["surahNumber"])]
+)
+data class IslamicContentEntity(
+    @PrimaryKey val id: String,
+    val category: String,
+    val titleUrdu: String,
+    val urduText: String,
+    val surahOrCollectionUrdu: String,
+    val itemNumber: String,
+    val surahNumber: Int,
+    val bookNameUrdu: String,
+    val translationSource: String,
+    val sourceReference: String,
+    val sourceEdition: String,
+    val verificationStatus: String,
+    val mood: String
+) {
+    fun toDomain(): IslamicContentItem = IslamicContentItem(
+        id = id,
+        category = runCatching { ContentCategory.valueOf(category) }.getOrDefault(ContentCategory.QURAN),
+        titleUrdu = titleUrdu,
+        urduText = urduText,
+        surahOrCollectionUrdu = surahOrCollectionUrdu,
+        itemNumber = itemNumber,
+        surahNumber = surahNumber,
+        bookNameUrdu = bookNameUrdu,
+        translationSource = translationSource,
+        sourceReference = sourceReference,
+        sourceEdition = sourceEdition,
+        verificationStatus = verificationStatus,
+        mood = runCatching { SceneMood.valueOf(mood) }.getOrDefault(SceneMood.SPIRITUAL)
+    )
+
+    companion object {
+        fun fromDomain(item: IslamicContentItem): IslamicContentEntity = IslamicContentEntity(
+            id = item.id,
+            category = item.category.name,
+            titleUrdu = item.titleUrdu,
+            urduText = item.urduText,
+            surahOrCollectionUrdu = item.surahOrCollectionUrdu,
+            itemNumber = item.itemNumber,
+            surahNumber = item.surahNumber,
+            bookNameUrdu = item.bookNameUrdu,
+            translationSource = item.translationSource,
+            sourceReference = item.sourceReference,
+            sourceEdition = item.sourceEdition,
+            verificationStatus = item.verificationStatus,
+            mood = item.mood.name
+        )
+    }
+}
 
 @Entity(tableName = "video_projects")
 data class VideoProjectEntity(
@@ -20,35 +75,17 @@ data class VideoProjectEntity(
     val contentId: String,
     val backgroundId: String,
     val backgroundVideoUri: String?,
-    val arabicText: String,
     val urduText: String,
-    val englishText: String,
     val referenceText: String,
-    val languageMode: String,
     val durationSeconds: Int,
-    val textStylePreset: String,
-    val arabicFont: String,
-    val translationFont: String,
-    val animationStyle: String,
-    val textColorArgb: Long,
-    val accentColorArgb: Long,
-    val shadowEnabled: Boolean,
-    val shadowRadius: Float,
-    val textScale: Float,
-    val textPositionX: Float,
-    val textPositionY: Float,
+    val typographyPreset: String,
     val overlayDarkness: Float,
-    val videoSpeed: Float,
-    val trimStartMs: Long,
-    val trimEndMs: Long,
-    val ambientSound: String,
-    val audioVolume: Float,
-    val customAudioUri: String?,
-    val customAudioName: String?,
+    val videoClipsJson: String,
+    val textLayersJson: String,
+    val audioConfigJson: String,
     val showWatermark: Boolean,
     val watermarkText: String,
     val watermarkPositionY: Float,
-    val showBismillah: Boolean,
     val resolution: String,
     val fps: Int,
     val updatedAt: Long
@@ -59,35 +96,17 @@ data class VideoProjectEntity(
         contentId = contentId,
         backgroundId = backgroundId,
         backgroundVideoUri = backgroundVideoUri,
-        arabicText = arabicText,
         urduText = urduText,
-        englishText = englishText,
         referenceText = referenceText,
-        languageMode = runCatching { LanguageMode.valueOf(languageMode) }.getOrDefault(LanguageMode.ARABIC_ENGLISH),
         durationSeconds = durationSeconds,
-        textStylePreset = runCatching { TextStylePreset.valueOf(textStylePreset) }.getOrDefault(TextStylePreset.CLASSIC_GOLD),
-        arabicFont = runCatching { FontChoice.valueOf(arabicFont) }.getOrDefault(FontChoice.AMIRI),
-        translationFont = runCatching { FontChoice.valueOf(translationFont) }.getOrDefault(FontChoice.JAKARTA),
-        animationStyle = runCatching { AnimationStyle.valueOf(animationStyle) }.getOrDefault(AnimationStyle.FADE_IN),
-        textColorArgb = textColorArgb,
-        accentColorArgb = accentColorArgb,
-        shadowEnabled = shadowEnabled,
-        shadowRadius = shadowRadius,
-        textScale = textScale,
-        textPositionX = textPositionX,
-        textPositionY = textPositionY,
+        typographyPreset = runCatching { TypographyPreset.valueOf(typographyPreset) }.getOrDefault(TypographyPreset.ELEGANT_QURAN),
         overlayDarkness = overlayDarkness,
-        videoSpeed = videoSpeed,
-        trimStartMs = trimStartMs,
-        trimEndMs = trimEndMs,
-        ambientSound = runCatching { AmbientSound.valueOf(ambientSound) }.getOrDefault(AmbientSound.RAIN),
-        audioVolume = audioVolume,
-        customAudioUri = customAudioUri,
-        customAudioName = customAudioName,
+        videoClips = ProjectJsonSerializer.decodeVideoClips(videoClipsJson),
+        textLayers = ProjectJsonSerializer.decodeTextLayers(textLayersJson),
+        audioConfig = ProjectJsonSerializer.decodeAudioConfig(audioConfigJson),
         showWatermark = showWatermark,
         watermarkText = watermarkText,
         watermarkPositionY = watermarkPositionY,
-        showBismillah = showBismillah,
         resolution = runCatching { ExportResolution.valueOf(resolution) }.getOrDefault(ExportResolution.HD_720P),
         fps = fps,
         updatedAt = updatedAt
@@ -100,35 +119,17 @@ data class VideoProjectEntity(
             contentId = project.contentId,
             backgroundId = project.backgroundId,
             backgroundVideoUri = project.backgroundVideoUri,
-            arabicText = project.arabicText,
             urduText = project.urduText,
-            englishText = project.englishText,
             referenceText = project.referenceText,
-            languageMode = project.languageMode.name,
             durationSeconds = project.durationSeconds,
-            textStylePreset = project.textStylePreset.name,
-            arabicFont = project.arabicFont.name,
-            translationFont = project.translationFont.name,
-            animationStyle = project.animationStyle.name,
-            textColorArgb = project.textColorArgb,
-            accentColorArgb = project.accentColorArgb,
-            shadowEnabled = project.shadowEnabled,
-            shadowRadius = project.shadowRadius,
-            textScale = project.textScale,
-            textPositionX = project.textPositionX,
-            textPositionY = project.textPositionY,
+            typographyPreset = project.typographyPreset.name,
             overlayDarkness = project.overlayDarkness,
-            videoSpeed = project.videoSpeed,
-            trimStartMs = project.trimStartMs,
-            trimEndMs = project.trimEndMs,
-            ambientSound = project.ambientSound.name,
-            audioVolume = project.audioVolume,
-            customAudioUri = project.customAudioUri,
-            customAudioName = project.customAudioName,
+            videoClipsJson = ProjectJsonSerializer.encodeVideoClips(project.videoClips),
+            textLayersJson = ProjectJsonSerializer.encodeTextLayers(project.textLayers),
+            audioConfigJson = ProjectJsonSerializer.encodeAudioConfig(project.audioConfig),
             showWatermark = project.showWatermark,
             watermarkText = project.watermarkText,
             watermarkPositionY = project.watermarkPositionY,
-            showBismillah = project.showBismillah,
             resolution = project.resolution.name,
             fps = project.fps,
             updatedAt = System.currentTimeMillis()
@@ -146,6 +147,7 @@ data class SavedVideoEntity(
     val durationSeconds: Int,
     val width: Int,
     val height: Int,
+    val fps: Int = 30,
     val fileSizeBytes: Long,
     val backgroundId: String,
     val referenceText: String,
@@ -160,6 +162,7 @@ data class SavedVideoEntity(
         durationSeconds = durationSeconds,
         width = width,
         height = height,
+        fps = fps,
         fileSizeBytes = fileSizeBytes,
         backgroundId = backgroundId,
         referenceText = referenceText,
@@ -176,6 +179,7 @@ data class SavedVideoEntity(
             durationSeconds = video.durationSeconds,
             width = video.width,
             height = video.height,
+            fps = video.fps,
             fileSizeBytes = video.fileSizeBytes,
             backgroundId = video.backgroundId,
             referenceText = video.referenceText,
@@ -189,6 +193,9 @@ data class ImportedBackgroundEntity(
     @PrimaryKey val id: String,
     val title: String,
     val videoUri: String,
+    val thumbnailPath: String? = null,
+    val width: Int = 0,
+    val height: Int = 0,
     val durationMs: Long,
     val createdAt: Long
 ) {
@@ -197,16 +204,41 @@ data class ImportedBackgroundEntity(
         title = title,
         category = BackgroundCategory.IMPORTED,
         videoUri = videoUri,
+        thumbnailPath = thumbnailPath,
         isImported = true,
+        isRealVideo = true,
+        width = width,
+        height = height,
         durationMs = durationMs,
-        accentColorHex = 0xFF0C2A20L,
-        suggestedSound = AmbientSound.NONE,
         licenseNote = "Imported from your device"
+    )
+}
+
+@Entity(tableName = "imported_audio")
+data class ImportedAudioEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val filePath: String,
+    val durationMs: Long,
+    val createdAt: Long
+) {
+    fun toDomain(): ImportedAudioItem = ImportedAudioItem(
+        id = id,
+        title = title,
+        filePath = filePath,
+        durationMs = durationMs,
+        createdAt = createdAt
     )
 }
 
 @Entity(tableName = "favorite_content")
 data class FavoriteContentEntity(
     @PrimaryKey val contentId: String,
+    val addedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "favorite_media")
+data class FavoriteMediaEntity(
+    @PrimaryKey val mediaId: String,
     val addedAt: Long = System.currentTimeMillis()
 )

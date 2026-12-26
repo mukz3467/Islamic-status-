@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.model.ContentCategory
+import com.example.data.model.MediaTab
 import com.example.ui.MainViewModel
 import com.example.ui.NoorScreen
 import com.example.ui.components.ExportProgressDialog
@@ -50,23 +51,23 @@ import com.example.ui.screens.ProjectsScreen
 import com.example.ui.screens.SavedVideosScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.VideoEditorScreen
-import com.example.ui.theme.ChampagneGold
-import com.example.ui.theme.EmeraldSurface
-import com.example.ui.theme.EmeraldSurfaceElevated
-import com.example.ui.theme.GoldContainer
-import com.example.ui.theme.IvoryText
+import com.example.ui.theme.EmeraldAccent
+import com.example.ui.theme.EmeraldMuted
 import com.example.ui.theme.NoorVideoTheme
-import com.example.ui.theme.ObsidianNight
-import com.example.ui.theme.SageMuted
-import com.example.ui.theme.SoftGold
+import com.example.ui.theme.StudioPanel
+import com.example.ui.theme.StudioPanelElevated
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            NoorVideoTheme {
-                NoorVideoRoot()
+            val vm: MainViewModel = viewModel()
+            val settings by vm.settings.collectAsStateWithLifecycle()
+            NoorVideoTheme(themeMode = settings.themeMode) {
+                NoorVideoRoot(vm = vm)
             }
         }
     }
@@ -83,16 +84,21 @@ private data class BottomTabItem(
 @Composable
 fun NoorVideoRoot(vm: MainViewModel = viewModel()) {
     val currentScreen by vm.currentScreen.collectAsStateWithLifecycle()
+    val allContent by vm.allContent.collectAsStateWithLifecycle()
     val projects by vm.projects.collectAsStateWithLifecycle()
     val savedVideos by vm.savedVideos.collectAsStateWithLifecycle()
     val allBackgrounds by vm.allBackgrounds.collectAsStateWithLifecycle()
+    val importedAudio by vm.importedAudio.collectAsStateWithLifecycle()
     val favoriteIds by vm.favoriteIds.collectAsStateWithLifecycle()
+    val favoriteMediaIds by vm.favoriteMediaIds.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val autoConfig by vm.autoConfig.collectAsStateWithLifecycle()
     val activeProject by vm.activeProject.collectAsStateWithLifecycle()
+    val canUndo by vm.canUndo.collectAsStateWithLifecycle()
+    val canRedo by vm.canRedo.collectAsStateWithLifecycle()
     val exportState by vm.exportState.collectAsStateWithLifecycle()
     val isImporting by vm.isImporting.collectAsStateWithLifecycle()
-    val selectedBgCat by vm.selectedBgCategory.collectAsStateWithLifecycle()
+    val storageBytes by vm.storageBytes.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -113,14 +119,14 @@ fun NoorVideoRoot(vm: MainViewModel = viewModel()) {
                 "nav_library"
             ),
             BottomTabItem(
-                "Scenes",
-                NoorScreen.Backgrounds(false),
+                "Media",
+                NoorScreen.Backgrounds(false, MediaTab.ALL, false),
                 Icons.Filled.Collections,
                 Icons.Outlined.Collections,
                 "nav_scenes"
             ),
             BottomTabItem(
-                "Saved",
+                "Videos",
                 NoorScreen.SavedVideos,
                 Icons.Filled.VideoLibrary,
                 Icons.Outlined.VideoLibrary,
@@ -142,17 +148,17 @@ fun NoorVideoRoot(vm: MainViewModel = viewModel()) {
                 SnackbarHost(snackbarHostState) { data ->
                     Snackbar(
                         snackbarData = data,
-                        containerColor = EmeraldSurfaceElevated,
-                        contentColor = IvoryText,
-                        actionColor = ChampagneGold
+                        containerColor = StudioPanelElevated,
+                        contentColor = TextPrimary,
+                        actionColor = EmeraldAccent
                     )
                 }
             },
             bottomBar = {
                 if (showBottomBar) {
                     NavigationBar(
-                        containerColor = EmeraldSurface.copy(alpha = 0.96f),
-                        contentColor = SoftGold
+                        containerColor = StudioPanel,
+                        contentColor = TextPrimary
                     ) {
                         topLevelTabs.forEach { tab ->
                             val selected = when (tab.screen) {
@@ -173,11 +179,11 @@ fun NoorVideoRoot(vm: MainViewModel = viewModel()) {
                                 },
                                 label = { Text(tab.label) },
                                 colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = SoftGold,
-                                    selectedTextColor = SoftGold,
-                                    unselectedIconColor = SageMuted,
-                                    unselectedTextColor = SageMuted,
-                                    indicatorColor = GoldContainer
+                                    selectedIconColor = EmeraldAccent,
+                                    selectedTextColor = TextPrimary,
+                                    unselectedIconColor = TextSecondary,
+                                    unselectedTextColor = TextSecondary,
+                                    indicatorColor = EmeraldMuted
                                 ),
                                 modifier = Modifier.testTag(tab.testTag)
                             )
@@ -193,13 +199,16 @@ fun NoorVideoRoot(vm: MainViewModel = viewModel()) {
             ) { screen ->
                 when (screen) {
                     is NoorScreen.Home -> HomeScreen(
-                        contentList = vm.allContent,
+                        contentList = allContent,
                         scenes = allBackgrounds,
-                        projectCount = projects.size,
+                        projects = projects,
                         savedCount = savedVideos.size,
                         onNavigate = { vm.navigateTo(it) },
+                        onCreateBlank = { vm.createBlankProject() },
+                        onOpenProject = { vm.openProject(it) },
+                        onDeleteProject = { vm.deleteProject(it) },
                         onQuickCreate = { vm.startEditorWithContent(it) },
-                        onSelectScene = { vm.selectBackgroundScene(it, returnToEditor = false) },
+                        onApplyTemplate = { preset -> vm.createBlankProject(preset) },
                         contentPadding = innerPadding
                     )
 
@@ -214,7 +223,7 @@ fun NoorVideoRoot(vm: MainViewModel = viewModel()) {
 
                     is NoorScreen.ContentLibrary -> ContentLibraryScreen(
                         initialCategory = screen.initialCategory,
-                        allContent = vm.allContent,
+                        allContent = allContent,
                         favoriteIds = favoriteIds,
                         onToggleFavorite = { vm.toggleFavorite(it) },
                         onCreateVideo = { vm.startEditorWithContent(it) },
@@ -224,28 +233,76 @@ fun NoorVideoRoot(vm: MainViewModel = viewModel()) {
 
                     is NoorScreen.Backgrounds -> BackgroundLibraryScreen(
                         scenes = allBackgrounds,
-                        selectedCategory = selectedBgCat,
+                        importedAudio = importedAudio,
+                        favoriteMediaIds = favoriteMediaIds,
+                        initialTab = screen.initialTab,
                         isImporting = isImporting,
                         selectionModeForEditor = screen.selectionModeForEditor,
-                        onCategorySelected = { vm.setBgCategory(it) },
-                        onSelectScene = {
-                            vm.selectBackgroundScene(it, returnToEditor = screen.selectionModeForEditor)
+                        appendClipMode = screen.appendClipMode,
+                        onSelectScene = { scene ->
+                            vm.selectBackgroundScene(
+                                scene = scene,
+                                returnToEditor = screen.selectionModeForEditor,
+                                appendAsClip = screen.appendClipMode
+                            )
                         },
+                        onToggleFavoriteMedia = { vm.toggleFavoriteMedia(it) },
                         onImportVideo = { uri ->
-                            vm.importUserVideo(uri, applyImmediatelyToEditor = screen.selectionModeForEditor)
+                            vm.importUserVideo(
+                                uri = uri,
+                                applyImmediatelyToEditor = screen.selectionModeForEditor,
+                                appendMode = screen.appendClipMode
+                            )
                         },
                         onDeleteImported = { vm.deleteImportedBackground(it) },
+                        onImportAudio = { uri ->
+                            vm.importCustomAudio(uri, applyToEditor = screen.selectionModeForEditor)
+                        },
+                        onSelectImportedAudio = { item ->
+                            vm.selectImportedAudio(item)
+                            if (screen.selectionModeForEditor) vm.navigateBack()
+                            else vm.navigateTo(NoorScreen.Editor)
+                        },
+                        onDeleteImportedAudio = { vm.deleteImportedAudio(it) },
                         onBack = { vm.navigateBack() },
                         contentPadding = innerPadding
                     )
 
                     is NoorScreen.Editor -> VideoEditorScreen(
                         project = activeProject,
-                        scene = vm.getBackgroundFor(activeProject),
-                        onUpdateProject = { vm.updateActiveProject(it) },
-                        onOpenScenePicker = { vm.navigateTo(NoorScreen.Backgrounds(selectionModeForEditor = true)) },
+                        scenes = allBackgrounds,
+                        importedAudio = importedAudio,
+                        capabilities = vm.encoderCapabilities,
+                        canUndo = canUndo,
+                        canRedo = canRedo,
+                        onUndo = { vm.undo() },
+                        onRedo = { vm.redo() },
+                        onUpdateProject = { recordUndo, fn -> vm.updateActiveProject(recordUndo, fn) },
+                        onApplyPreset = { vm.applyTypographyPreset(it) },
+                        onUpdateTextLayer = { id, rec, fn -> vm.updateTextLayer(id, rec, fn) },
+                        onAddCustomText = { ms -> vm.addCustomTextLayer(ms) },
+                        onSplitText = { id, ms -> vm.splitTextLayerAt(id, ms) },
+                        onDuplicateText = { id -> vm.duplicateTextLayer(id) },
+                        onDeleteText = { id -> vm.deleteTextLayer(id) },
+                        onShiftText = { id, delta -> vm.shiftTextLayer(id, delta) },
+                        onMoveLayerOrder = { id, forward -> vm.moveLayerOrder(id, forward) },
+                        onSplitVideoClip = { id, ms -> vm.splitVideoClipAt(id, ms) },
+                        onDuplicateVideoClip = { id -> vm.duplicateVideoClip(id) },
+                        onDeleteVideoClip = { id -> vm.deleteVideoClip(id) },
+                        onTrimVideoClip = { id, dur -> vm.trimVideoClip(id, dur) },
+                        onUpdateAudio = { rec, fn -> vm.updateAudioConfig(rec, fn) },
+                        onSelectImportedAudio = { vm.selectImportedAudio(it) },
+                        onOpenScenePicker = { appendMode ->
+                            vm.navigateTo(
+                                NoorScreen.Backgrounds(
+                                    selectionModeForEditor = true,
+                                    initialTab = MediaTab.VIDEOS,
+                                    appendClipMode = appendMode
+                                )
+                            )
+                        },
                         onOpenContentLibrary = { vm.navigateTo(NoorScreen.ContentLibrary(ContentCategory.QURAN)) },
-                        onImportAudio = { vm.importCustomAudio(it) },
+                        onImportAudio = { vm.importCustomAudio(it, applyToEditor = true) },
                         onSaveProject = { vm.saveActiveProject() },
                         onExport = { vm.exportActiveProject() },
                         onBack = { vm.navigateBack() },
@@ -254,7 +311,10 @@ fun NoorVideoRoot(vm: MainViewModel = viewModel()) {
 
                     is NoorScreen.Projects -> ProjectsScreen(
                         projects = projects,
+                        scenes = allBackgrounds,
                         onOpenProject = { vm.openProject(it) },
+                        onRenameProject = { id, title -> vm.renameProject(id, title) },
+                        onDuplicateProject = { vm.duplicateProject(it) },
                         onDeleteProject = { vm.deleteProject(it) },
                         onCreateNew = { vm.navigateTo(NoorScreen.AutoCreate) },
                         onBack = { vm.navigateBack() },
@@ -263,6 +323,7 @@ fun NoorVideoRoot(vm: MainViewModel = viewModel()) {
 
                     is NoorScreen.SavedVideos -> SavedVideosScreen(
                         videos = savedVideos,
+                        scenes = allBackgrounds,
                         onSaveGallery = { vm.saveVideoToGallery(it) },
                         onShare = { video, target -> vm.shareVideo(video, target) },
                         onDelete = { vm.deleteSavedVideo(it) },
@@ -273,7 +334,10 @@ fun NoorVideoRoot(vm: MainViewModel = viewModel()) {
 
                     is NoorScreen.Settings -> SettingsScreen(
                         settings = settings,
+                        capabilities = vm.encoderCapabilities,
+                        storageBytes = storageBytes,
                         onUpdateSettings = { vm.updateSettings(it) },
+                        onClearCache = { vm.clearThumbCache() },
                         onBack = { vm.navigateBack() },
                         contentPadding = innerPadding
                     )
@@ -285,6 +349,7 @@ fun NoorVideoRoot(vm: MainViewModel = viewModel()) {
     ExportProgressDialog(
         state = exportState,
         onCancel = { vm.cancelExport() },
+        onRetry = { vm.exportActiveProject() },
         onDismiss = { vm.dismissExportState() },
         onSaveGallery = { vm.saveVideoToGallery(it) },
         onShare = { video, target -> vm.shareVideo(video, target) },

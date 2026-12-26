@@ -22,10 +22,13 @@ import com.example.R
 import com.example.data.model.AnimationStyle
 import com.example.data.model.BackgroundScene
 import com.example.data.model.FontChoice
-import com.example.data.model.LanguageMode
+import com.example.data.model.LayerTextAlign
 import com.example.data.model.ProceduralSceneType
-import com.example.data.model.TextStylePreset
+import com.example.data.model.TextLayer
+import com.example.data.model.TextLayerKind
 import com.example.data.model.VideoProject
+import com.example.data.model.VideoScaleMode
+import com.example.data.model.VideoTimelineClip
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -33,9 +36,11 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * High-quality, low-allocation Canvas frame renderer shared by the MP4 MediaCodec exporter
- * and procedural scene thumbnail/frame generators. Supports RTL Arabic, Nastaliq Urdu,
- * Ken Burns pan/zoom, procedural animated atmospheres, shadows, and time-based animations.
+ * Multi-track native Canvas frame renderer shared by the MP4 MediaCodec exporter
+ * and procedural thumbnail/frame rendering. Supports:
+ *  - VideoTimelineClip FIT/FILL, rotation, offset, and transition fades
+ *  - Real RTL Arabic & Nastaliq Urdu StaticLayout shaping with safe margins
+ *  - Multi-layer TextLayer timing, alignment, line/letter spacing, bg opacity, shadows, and animations
  */
 class SceneCanvasRenderer(private val context: Context) {
 
@@ -47,25 +52,19 @@ class SceneCanvasRenderer(private val context: Context) {
     private val dstRect = RectF()
     private val cardRect = RectF()
     private val path = Path()
-
-    private val arabicPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { isSubpixelText = true }
-    private val urduPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { isSubpixelText = true }
-    private val englishPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { isSubpixelText = true }
-    private val refPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { isSubpixelText = true }
+    private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { isSubpixelText = true }
     private val watermarkPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { isSubpixelText = true }
+    private val fontCache = mutableMapOf<Pair<FontChoice, Boolean>, Typeface>()
 
-    private val fontCache = mutableMapOf<FontChoice, Typeface>()
-
-    private fun getTypeface(choice: FontChoice): Typeface {
-        return fontCache.getOrPut(choice) {
+    private fun getTypeface(choice: FontChoice, bold: Boolean): Typeface {
+        return fontCache.getOrPut(choice to bold) {
             val resId = when (choice) {
-                FontChoice.AMIRI -> R.font.amiri
-                FontChoice.CAIRO -> R.font.cairo
                 FontChoice.NASTALIQ -> R.font.noto_nastaliq_urdu
                 FontChoice.PLAYFAIR -> R.font.playfair_display
                 FontChoice.JAKARTA -> R.font.plus_jakarta_sans
             }
-            runCatching { ResourcesCompat.getFont(context, resId) }.getOrNull() ?: Typeface.SERIF
+            val base = runCatching { ResourcesCompat.getFont(context, resId) }.getOrNull() ?: Typeface.SERIF
+            if (bold && choice != FontChoice.NASTALIQ) Typeface.create(base, Typeface.BOLD) else base
         }
     }
 
@@ -77,7 +76,7 @@ class SceneCanvasRenderer(private val context: Context) {
             val sample = calculateInSampleSize(bounds.outWidth, bounds.outHeight, targetW, targetH)
             val opts = BitmapFactory.Options().apply {
                 inSampleSize = sample
-                inPreferredConfig = Bitmap.Config.RGB_565 // Saves 50% RAM for low-RAM devices
+                inPreferredConfig = Bitmap.Config.RGB_565
             }
             BitmapFactory.decodeResource(context.resources, resId, opts)
         }.getOrNull()
@@ -95,59 +94,66 @@ class SceneCanvasRenderer(private val context: Context) {
         return max(1, inSampleSize)
     }
 
-    /**
-     * Renders a complete 9:16 vertical frame onto [canvas].
-     * @param timeSec Elapsed video time in seconds
-     * @param totalDurationSec Total video length in seconds
-     * @param bgBitmap Pre-decoded bundled image OR current imported video frame bitmap
-     */
     fun renderFrame(
         canvas: Canvas,
         width: Int,
         height: Int,
         project: VideoProject,
+        activeClip: VideoTimelineClip?,
         scene: BackgroundScene,
         bgBitmap: Bitmap?,
-        timeSec: Float,
-        totalDurationSec: Float
+        timeMs: Long
     ) {
-        val progress = if (totalDurationSec > 0f) (timeSec / totalDurationSec).coerceIn(0f, 1f) else 0f
+        val timeSec = timeMs / 1000f
+        val totalDurationSec = project.durationSeconds.coerceAtLeast(1).toFloat()
+        val progress = (timeSec / totalDurationSec).coerceIn(0f, 1f)
 
-        // 1. Background layer
-        canvas.drawColor(Color.rgb(5, 12, 9))
+        canvas.drawColor(Color.rgb(11, 12, 14))
+
+        // 1. Video clip background layer with FIT/FILL, rotation & offset
         if (bgBitmap != null && !bgBitmap.isRecycled) {
-            drawKenBurnsBitmap(canvas, bgBitmap, width, height, progress, scene.isImported)
+            drawClipBitmap(canvas, bgBitmap, width, height, activeClip, scene.isRealVideo, progress)
         } else if (scene.proceduralType != ProceduralSceneType.NONE) {
             drawProceduralScene(canvas, width, height, scene.proceduralType, timeSec, progress)
         } else {
             drawFallbackGradient(canvas, width, height)
         }
 
-        // 2. Atmospheric vignette + darkness scrim for legible typography
-        drawAtmosphereScrim(canvas, width, height, project.overlayDarkness, project.textStylePreset)
+        // 2. Subtle clip transition fade-in near clip start
+        if (activeClip != null && activeClip.startMs > 0L) {
+            val localMs = timeMs - activeClip.startMs
+            if (localMs in 0..450L) {
+                val fadeAlpha = ((1f - localMs / 450f) * 180).toInt().coerceIn(0, 255)
+                shapePaint.color = Color.argb(fadeAlpha, 8, 10, 12)
+                canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), shapePaint)
+            }
+        }
 
-        // 3. Subtle floating golden dust motes for cinematic polish
-        drawSubtleMotes(canvas, width, height, timeSec, project.accentColorArgb.toInt())
+        // 3. Restrained readability scrim
+        drawAtmosphereScrim(canvas, width, height, project.overlayDarkness)
 
-        // 4. Text Animation parameters
-        val anim = AnimationMath.compute(project.animationStyle, timeSec, totalDurationSec)
+        // 4. Multi-layer TextLayer rendering sorted by layerOrder
+        val layers = project.textLayers.sortedBy { it.layerOrder }
+        for (layer in layers) {
+            if (!layer.visible || layer.text.isBlank()) continue
+            if (timeMs < layer.startMs || timeMs > layer.endMs) continue
+            drawTextLayer(canvas, width, height, layer, timeMs)
+        }
 
-        // 5. Typography overlay block (Bismillah, Arabic, Urdu, English, Reference)
-        drawTextBlock(canvas, width, height, project, anim)
-
-        // 6. Optional watermark
+        // 5. Optional subtle watermark
         if (project.showWatermark && project.watermarkText.isNotBlank()) {
             drawWatermark(canvas, width, height, project)
         }
     }
 
-    private fun drawKenBurnsBitmap(
+    private fun drawClipBitmap(
         canvas: Canvas,
         bitmap: Bitmap,
         width: Int,
         height: Int,
-        progress: Float,
-        isImportedVideo: Boolean
+        clip: VideoTimelineClip?,
+        isRealVideo: Boolean,
+        progress: Float
     ) {
         val bmpW = bitmap.width.toFloat()
         val bmpH = bitmap.height.toFloat()
@@ -155,32 +161,136 @@ class SceneCanvasRenderer(private val context: Context) {
 
         val viewRatio = width.toFloat() / height.toFloat()
         val bmpRatio = bmpW / bmpH
+        val scaleMode = clip?.scaleMode ?: VideoScaleMode.FILL
+        val baseZoom = if (isRealVideo) 1.0f else (1.0f + 0.08f * progress)
 
-        val baseZoom = if (isImportedVideo) 1.0f else (1.0f + 0.11f * progress)
-        val driftX = if (isImportedVideo) 0f else (0.025f * (progress - 0.5f))
-        val driftY = if (isImportedVideo) 0f else (-0.02f * (progress - 0.5f))
-
-        var drawW: Float
-        var drawH: Float
-        if (bmpRatio > viewRatio) {
-            drawH = height * baseZoom
-            drawW = drawH * bmpRatio
+        val drawW: Float
+        val drawH: Float
+        if (scaleMode == VideoScaleMode.FIT) {
+            if (bmpRatio > viewRatio) {
+                drawW = width.toFloat()
+                drawH = drawW / bmpRatio
+            } else {
+                drawH = height.toFloat()
+                drawW = drawH * bmpRatio
+            }
         } else {
-            drawW = width * baseZoom
-            drawH = drawW / bmpRatio
+            if (bmpRatio > viewRatio) {
+                drawH = height * baseZoom
+                drawW = drawH * bmpRatio
+            } else {
+                drawW = width * baseZoom
+                drawH = drawW / bmpRatio
+            }
         }
 
-        val left = (width - drawW) * 0.5f + driftX * width
-        val top = (height - drawH) * 0.5f + driftY * height
+        val ox = (clip?.offsetX ?: 0f) * width
+        val oy = (clip?.offsetY ?: 0f) * height
+        val left = (width - drawW) * 0.5f + ox
+        val top = (height - drawH) * 0.5f + oy
+
+        canvas.save()
+        val rot = clip?.rotationDeg ?: 0f
+        if (rot != 0f) {
+            canvas.rotate(rot, width * 0.5f, height * 0.5f)
+        }
         srcRect.set(0, 0, bitmap.width, bitmap.height)
         dstRect.set(left, top, left + drawW, top + drawH)
         canvas.drawBitmap(bitmap, srcRect, dstRect, bgPaint)
+        canvas.restore()
+    }
+
+    private fun drawTextLayer(
+        canvas: Canvas,
+        width: Int,
+        height: Int,
+        layer: TextLayer,
+        timeMs: Long
+    ) {
+        val localSec = ((timeMs - layer.startMs).coerceAtLeast(0L)) / 1000f
+        val durSec = (layer.durationMs.coerceAtLeast(500L)) / 1000f
+        val anim = AnimationMath.compute(layer.animationIn, localSec, durSec, layer.animDurationMs / 1000f)
+        val alpha = (anim.alpha * layer.opacity).coerceIn(0f, 1f)
+        if (alpha <= 0.01f) return
+
+        val isRtl = layer.kind == TextLayerKind.URDU ||
+            layer.kind == TextLayerKind.REFERENCE ||
+            layer.fontChoice == FontChoice.NASTALIQ ||
+            containsRtl(layer.text)
+
+        val maxW = (width * 0.82f).toInt().coerceAtLeast(120)
+        val displayStr = AnimationMath.applyTextReveal(layer.text, anim.revealFraction)
+        val pxSize = (layer.fontSizeSp / 360f) * width
+
+        val shadowR = if (layer.shadowEnabled) layer.shadowRadius * (width / 720f) else 0f
+        val baseColor = layer.textColorArgb.toInt()
+        textPaint.apply {
+            typeface = getTypeface(layer.fontChoice, layer.isBold)
+            textSize = pxSize
+            color = baseColor
+            letterSpacing = if (isRtl) 0f else layer.letterSpacingEm
+            setShadowLayer(shadowR, 0f, shadowR * 0.3f, Color.argb(205, 0, 0, 0))
+        }
+
+        val layoutAlign = when (layer.alignment) {
+            LayerTextAlign.START -> if (isRtl) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL
+            LayerTextAlign.END -> if (isRtl) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE
+            LayerTextAlign.CENTER -> Layout.Alignment.ALIGN_CENTER
+        }
+
+        val effectiveLineSpacing = if (layer.fontChoice == FontChoice.NASTALIQ) {
+            layer.lineSpacingMult.coerceAtLeast(1.85f)
+        } else layer.lineSpacingMult
+
+        val dir = if (isRtl) TextDirectionHeuristics.RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR
+        val layout = StaticLayout.Builder
+            .obtain(displayStr, 0, displayStr.length, textPaint, maxW)
+            .setAlignment(layoutAlign)
+            .setLineSpacing(0f, effectiveLineSpacing)
+            .setIncludePad(true)
+            .setTextDirection(dir)
+            .build()
+
+        val cx = width * layer.posX.coerceIn(0.14f, 0.86f)
+        val cy = height * layer.posY.coerceIn(0.10f, 0.88f) + anim.translateYFraction * height
+
+        canvas.save()
+        canvas.translate(cx, cy)
+        canvas.scale(anim.scale, anim.scale)
+
+        val layerAlphaInt = (alpha * 255).toInt().coerceIn(0, 255)
+        if (layerAlphaInt < 255) {
+            canvas.saveLayerAlpha(
+                -width.toFloat(), -height.toFloat(), width.toFloat(), height.toFloat(), layerAlphaInt
+            )
+        }
+
+        // Optional clean background pill/glass card behind text layer (extra vertical room for Nastaliq)
+        if (layer.bgOpacity > 0.01f) {
+            val padX = width * 0.048f
+            val padY = if (layer.fontChoice == FontChoice.NASTALIQ) width * 0.036f else width * 0.024f
+            cardRect.set(
+                -layout.width * 0.5f - padX,
+                -layout.height * 0.5f - padY,
+                layout.width * 0.5f + padX,
+                layout.height * 0.5f + padY
+            )
+            val bg = layer.bgColorArgb.toInt()
+            shapePaint.color = Color.argb((layer.bgOpacity.coerceIn(0f, 1f) * 255).toInt(), Color.red(bg), Color.green(bg), Color.blue(bg))
+            canvas.drawRoundRect(cardRect, width * 0.028f, width * 0.028f, shapePaint)
+        }
+
+        canvas.translate(-layout.width * 0.5f, -layout.height * 0.5f)
+        layout.draw(canvas)
+
+        if (layerAlphaInt < 255) canvas.restore()
+        canvas.restore()
     }
 
     private fun drawFallbackGradient(canvas: Canvas, width: Int, height: Int) {
         overlayPaint.shader = LinearGradient(
             0f, 0f, 0f, height.toFloat(),
-            intArrayOf(Color.rgb(6, 30, 22), Color.rgb(4, 14, 11), Color.rgb(8, 26, 20)),
+            intArrayOf(Color.rgb(18, 22, 26), Color.rgb(10, 12, 14), Color.rgb(14, 24, 20)),
             floatArrayOf(0f, 0.5f, 1f),
             Shader.TileMode.CLAMP
         )
@@ -206,11 +316,10 @@ class SceneCanvasRenderer(private val context: Context) {
             ProceduralSceneType.EMERALD_STREAM -> drawEmeraldStream(canvas, wf, hf, timeSec)
             ProceduralSceneType.NONE -> drawFallbackGradient(canvas, width, height)
         }
-        // Subtle zoom vignette
         overlayPaint.shader = RadialGradient(
-            wf * 0.5f, hf * (0.45f - 0.03f * progress), max(wf, hf) * 0.8f,
+            wf * 0.5f, hf * (0.45f - 0.03f * progress), max(wf, hf) * 0.85f,
             Color.argb(0, 0, 0, 0),
-            Color.argb(115, 2, 8, 6),
+            Color.argb(110, 6, 8, 10),
             Shader.TileMode.CLAMP
         )
         canvas.drawRect(0f, 0f, wf, hf, overlayPaint)
@@ -220,21 +329,20 @@ class SceneCanvasRenderer(private val context: Context) {
     private fun drawRainClouds(canvas: Canvas, w: Float, h: Float, t: Float) {
         overlayPaint.shader = LinearGradient(
             0f, 0f, 0f, h,
-            intArrayOf(Color.rgb(8, 19, 22), Color.rgb(12, 33, 35), Color.rgb(4, 13, 12)),
+            intArrayOf(Color.rgb(12, 18, 22), Color.rgb(18, 30, 34), Color.rgb(8, 13, 15)),
             floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
         )
         canvas.drawRect(0f, 0f, w, h, overlayPaint)
         overlayPaint.shader = null
 
-        // Drifting misty cloud bands
-        for (i in 0 until 6) {
-            val cy = h * (0.10f + i * 0.075f)
+        for (i in 0 until 5) {
+            val cy = h * (0.12f + i * 0.08f)
             val cx = ((w * 0.25f * i + t * (12f + i * 3f)) % (w * 1.6f)) - w * 0.3f
-            val rx = w * (0.35f + (i % 3) * 0.1f)
+            val rx = w * 0.38f
             val ry = h * 0.06f
             overlayPaint.shader = RadialGradient(
                 cx, cy, rx,
-                Color.argb(50, 140, 175, 170), Color.TRANSPARENT, Shader.TileMode.CLAMP
+                Color.argb(45, 160, 185, 195), Color.TRANSPARENT, Shader.TileMode.CLAMP
             )
             canvas.save()
             canvas.scale(1f, ry / rx, cx, cy)
@@ -243,50 +351,41 @@ class SceneCanvasRenderer(private val context: Context) {
             overlayPaint.shader = null
         }
 
-        // Falling silver rain streaks
-        strokePaint.color = Color.argb(85, 195, 222, 218)
-        for (i in 0 until 85) {
+        strokePaint.color = Color.argb(80, 195, 215, 222)
+        for (i in 0 until 80) {
             val seed = (i * 73.17f) % 100f
-            val speed = 620f + (i % 5) * 140f
-            val x = ((seed / 100f) * w * 1.15f - t * 28f + w * 4f) % w
+            val speed = 600f + (i % 5) * 130f
+            val x = ((seed / 100f) * w * 1.15f - t * 24f + w * 4f) % w
             val y = ((i * 59.3f + t * speed) % (h + 120f)) - 60f
-            val len = 26f + (i % 4) * 14f
-            strokePaint.strokeWidth = if (i % 3 == 0) 2.1f else 1.2f
-            canvas.drawLine(x, y, x - len * 0.12f, y + len, strokePaint)
+            val len = 24f + (i % 4) * 12f
+            strokePaint.strokeWidth = if (i % 3 == 0) 2.0f else 1.2f
+            canvas.drawLine(x, y, x - len * 0.1f, y + len, strokePaint)
         }
     }
 
     private fun drawMountainsDawn(canvas: Canvas, w: Float, h: Float, t: Float) {
         overlayPaint.shader = LinearGradient(
             0f, 0f, 0f, h,
-            intArrayOf(
-                Color.rgb(9, 28, 25),
-                Color.rgb(24, 58, 46),
-                Color.rgb(168, 134, 72),
-                Color.rgb(12, 34, 24)
-            ),
+            intArrayOf(Color.rgb(12, 24, 28), Color.rgb(28, 52, 48), Color.rgb(160, 130, 82), Color.rgb(10, 22, 18)),
             floatArrayOf(0f, 0.38f, 0.62f, 1f), Shader.TileMode.CLAMP
         )
         canvas.drawRect(0f, 0f, w, h, overlayPaint)
         overlayPaint.shader = null
 
-        // Glowing dawn sun orb
-        val sunY = h * (0.56f - 0.015f * sin(t * 0.2f))
+        val sunY = h * (0.56f - 0.014f * sin(t * 0.2f))
         overlayPaint.shader = RadialGradient(
             w * 0.52f, sunY, w * 0.42f,
-            intArrayOf(Color.argb(180, 248, 214, 136), Color.argb(55, 224, 175, 86), Color.TRANSPARENT),
+            intArrayOf(Color.argb(170, 242, 210, 140), Color.argb(50, 212, 174, 96), Color.TRANSPARENT),
             floatArrayOf(0f, 0.4f, 1f), Shader.TileMode.CLAMP
         )
         canvas.drawCircle(w * 0.52f, sunY, w * 0.42f, overlayPaint)
         overlayPaint.shader = null
 
-        // Layered mountain silhouettes
-        val layers = listOf(
-            Triple(0.60f, Color.rgb(20, 48, 38), 18f),
-            Triple(0.70f, Color.rgb(12, 34, 26), 28f),
-            Triple(0.81f, Color.rgb(6, 20, 15), 36f)
-        )
-        layers.forEachIndexed { idx, (baseYFrac, color, amp) ->
+        listOf(
+            Triple(0.60f, Color.rgb(22, 40, 36), 18f),
+            Triple(0.70f, Color.rgb(14, 28, 24), 26f),
+            Triple(0.81f, Color.rgb(8, 16, 14), 34f)
+        ).forEachIndexed { idx, (baseYFrac, color, amp) ->
             path.reset()
             val baseY = h * baseYFrac
             path.moveTo(0f, h)
@@ -294,8 +393,7 @@ class SceneCanvasRenderer(private val context: Context) {
             for (s in 0..steps) {
                 val px = (s.toFloat() / steps) * w
                 val shift = t * (4f + idx * 2f) * 0.015f
-                val ridge = sin(s * 0.55f + idx * 2.1f + shift) * (h * 0.045f) +
-                    cos(s * 1.15f + idx * 1.4f) * amp
+                val ridge = sin(s * 0.55f + idx * 2.1f + shift) * (h * 0.045f) + cos(s * 1.15f + idx * 1.4f) * amp
                 path.lineTo(px, baseY - ridge)
             }
             path.lineTo(w, h)
@@ -308,394 +406,99 @@ class SceneCanvasRenderer(private val context: Context) {
     private fun drawBirdsDusk(canvas: Canvas, w: Float, h: Float, t: Float) {
         overlayPaint.shader = LinearGradient(
             0f, 0f, 0f, h,
-            intArrayOf(
-                Color.rgb(10, 26, 30),
-                Color.rgb(28, 52, 48),
-                Color.rgb(185, 128, 66),
-                Color.rgb(34, 28, 22),
-                Color.rgb(6, 16, 13)
-            ),
+            intArrayOf(Color.rgb(12, 22, 28), Color.rgb(34, 48, 52), Color.rgb(168, 122, 72), Color.rgb(24, 22, 20), Color.rgb(8, 12, 12)),
             floatArrayOf(0f, 0.34f, 0.65f, 0.80f, 1f), Shader.TileMode.CLAMP
         )
         canvas.drawRect(0f, 0f, w, h, overlayPaint)
         overlayPaint.shader = null
 
-        // Subtle warm clouds
-        for (i in 0 until 4) {
-            val cx = ((w * 0.3f * i + t * 14f) % (w * 1.5f)) - w * 0.25f
-            val cy = h * (0.28f + i * 0.09f)
-            overlayPaint.shader = RadialGradient(
-                cx, cy, w * 0.32f,
-                Color.argb(48, 240, 195, 132), Color.TRANSPARENT, Shader.TileMode.CLAMP
-            )
-            canvas.drawCircle(cx, cy, w * 0.32f, overlayPaint)
-            overlayPaint.shader = null
-        }
-
-        // Gliding silhouetted birds
-        strokePaint.color = Color.rgb(10, 14, 13)
+        strokePaint.color = Color.rgb(12, 14, 16)
         strokePaint.strokeCap = Paint.Cap.ROUND
-        for (b in 0 until 9) {
+        for (b in 0 until 8) {
             val bx = ((b * 97f + t * (48f + (b % 3) * 14f)) % (w + 140f)) - 70f
-            val by = h * (0.22f + (b % 5) * 0.055f) + sin(t * 1.2f + b) * 12f
-            val wingSpan = 16f + (b % 3) * 7f
-            val flap = sin(t * 5.2f + b * 1.7f) * (wingSpan * 0.45f)
-            strokePaint.strokeWidth = 3.2f - (b % 3) * 0.5f
+            val by = h * (0.24f + (b % 5) * 0.055f) + sin(t * 1.2f + b) * 12f
+            val wingSpan = 15f + (b % 3) * 6f
+            val flap = sin(t * 5.0f + b * 1.7f) * (wingSpan * 0.42f)
+            strokePaint.strokeWidth = 3.0f - (b % 3) * 0.5f
             path.reset()
             path.moveTo(bx - wingSpan, by - flap)
             path.quadTo(bx - wingSpan * 0.45f, by - flap * 0.9f - 4f, bx, by)
             path.quadTo(bx + wingSpan * 0.45f, by - flap * 0.9f - 4f, bx + wingSpan, by - flap)
             canvas.drawPath(path, strokePaint)
         }
-
-        // Distant horizon hills
-        shapePaint.color = Color.rgb(7, 17, 13)
-        path.reset()
-        path.moveTo(0f, h)
-        path.lineTo(0f, h * 0.78f)
-        path.quadTo(w * 0.3f, h * 0.73f, w * 0.62f, h * 0.79f)
-        path.quadTo(w * 0.85f, h * 0.75f, w, h * 0.80f)
-        path.lineTo(w, h)
-        path.close()
-        canvas.drawPath(path, path.let { shapePaint })
     }
 
     private fun drawNightLanterns(canvas: Canvas, w: Float, h: Float, t: Float) {
         overlayPaint.shader = LinearGradient(
             0f, 0f, 0f, h,
-            intArrayOf(Color.rgb(4, 15, 13), Color.rgb(8, 34, 26), Color.rgb(4, 12, 10)),
+            intArrayOf(Color.rgb(6, 12, 14), Color.rgb(12, 26, 24), Color.rgb(6, 10, 11)),
             floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
         )
         canvas.drawRect(0f, 0f, w, h, overlayPaint)
         overlayPaint.shader = null
 
-        // Twinkling stars
-        for (i in 0 until 55) {
+        for (i in 0 until 52) {
             val sx = ((i * 197.3f) % 1000f) / 1000f * w
-            val sy = ((i * 131.7f) % 1000f) / 1000f * h * 0.65f
-            val twinkle = 0.4f + 0.6f * (0.5f + 0.5f * sin(t * (1.8f + (i % 4) * 0.6f) + i))
-            shapePaint.color = Color.argb((twinkle * 210).toInt(), 245, 228, 176)
-            canvas.drawCircle(sx, sy, 1.5f + (i % 3) * 0.9f, shapePaint)
+            val sy = ((i * 131.7f) % 1000f) / 1000f * h * 0.72f
+            val twinkle = 0.35f + 0.65f * (0.5f + 0.5f * sin(t * (1.5f + (i % 4) * 0.5f) + i))
+            shapePaint.color = Color.argb((twinkle * 200).toInt(), 240, 224, 185)
+            canvas.drawCircle(sx, sy, 1.4f + (i % 3) * 0.8f, shapePaint)
         }
 
-        // Crescent moon at top right
-        val mx = w * 0.74f
+        val mx = w * 0.76f
         val my = h * 0.16f
-        val mr = w * 0.085f
-        overlayPaint.shader = RadialGradient(
-            mx, my, mr * 2.4f,
-            Color.argb(90, 232, 198, 118), Color.TRANSPARENT, Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(mx, my, mr * 2.4f, overlayPaint)
-        overlayPaint.shader = null
-
-        shapePaint.color = Color.rgb(240, 212, 134)
+        val mr = w * 0.075f
+        shapePaint.color = Color.rgb(228, 206, 148)
         canvas.drawCircle(mx, my, mr, shapePaint)
-        shapePaint.color = Color.rgb(5, 19, 16)
-        canvas.drawCircle(mx - mr * 0.34f, my - mr * 0.18f, mr * 0.88f, shapePaint)
-
-        // Hanging golden Islamic lanterns along top edge
-        val lanternXs = listOf(0.14f, 0.28f, 0.86f)
-        val lanternLens = listOf(0.22f, 0.15f, 0.25f)
-        lanternXs.forEachIndexed { idx, xFrac ->
-            val sway = sin(t * 0.9f + idx * 1.9f) * 8f
-            val anchorX = w * xFrac
-            val topY = 0f
-            val bobY = h * lanternLens[idx]
-            strokePaint.color = Color.argb(140, 227, 190, 106)
-            strokePaint.strokeWidth = 2f
-            canvas.drawLine(anchorX, topY, anchorX + sway, bobY, strokePaint)
-
-            // Lantern halo
-            val lx = anchorX + sway
-            overlayPaint.shader = RadialGradient(
-                lx, bobY + 20f, w * 0.14f,
-                Color.argb(115, 240, 190, 88), Color.TRANSPARENT, Shader.TileMode.CLAMP
-            )
-            canvas.drawCircle(lx, bobY + 20f, w * 0.14f, overlayPaint)
-            overlayPaint.shader = null
-
-            shapePaint.color = Color.rgb(246, 208, 118)
-            cardRect.set(lx - 13f, bobY + 4f, lx + 13f, bobY + 38f)
-            canvas.drawRoundRect(cardRect, 8f, 8f, shapePaint)
-            shapePaint.color = Color.rgb(185, 136, 48)
-            canvas.drawRoundRect(cardRect.left - 4f, bobY - 2f, cardRect.right + 4f, bobY + 7f, 4f, 4f, shapePaint)
-        }
-
-        // Subtle mosque arch framing silhouette at bottom
-        strokePaint.color = Color.argb(45, 227, 190, 106)
-        strokePaint.strokeWidth = 2.5f
-        path.reset()
-        path.moveTo(w * 0.08f, h)
-        path.lineTo(w * 0.08f, h * 0.72f)
-        path.quadTo(w * 0.08f, h * 0.56f, w * 0.5f, h * 0.50f)
-        path.quadTo(w * 0.92f, h * 0.56f, w * 0.92f, h * 0.72f)
-        path.lineTo(w * 0.92f, h)
-        canvas.drawPath(path, strokePaint)
+        shapePaint.color = Color.rgb(8, 16, 18)
+        canvas.drawCircle(mx - mr * 0.32f, my - mr * 0.18f, mr * 0.88f, shapePaint)
     }
 
     private fun drawEmeraldStream(canvas: Canvas, w: Float, h: Float, t: Float) {
         overlayPaint.shader = LinearGradient(
             0f, 0f, 0f, h,
-            intArrayOf(
-                Color.rgb(7, 32, 28),
-                Color.rgb(14, 62, 54),
-                Color.rgb(18, 74, 62),
-                Color.rgb(6, 26, 21)
-            ),
+            intArrayOf(Color.rgb(8, 24, 24), Color.rgb(16, 48, 44), Color.rgb(18, 56, 50), Color.rgb(8, 18, 18)),
             floatArrayOf(0f, 0.35f, 0.72f, 1f), Shader.TileMode.CLAMP
         )
         canvas.drawRect(0f, 0f, w, h, overlayPaint)
         overlayPaint.shader = null
 
-        // Flowing water shimmer bands
-        for (i in 0 until 24) {
-            val ry = ((i * h / 24f) + t * (28f + (i % 3) * 14f)) % h
-            val rw = w * (0.28f + 0.32f * (0.5f + 0.5f * sin(i * 1.4f + t)))
-            val rx = w * (0.5f + 0.25f * sin(i * 2.1f + t * 0.4f))
-            val alpha = (26 + 34 * (0.5f + 0.5f * sin(t * 2f + i))).toInt()
-            strokePaint.color = if (i % 4 == 0) {
-                Color.argb(alpha, 232, 198, 118)
-            } else {
-                Color.argb(alpha, 124, 214, 188)
-            }
-            strokePaint.strokeWidth = 2.6f
+        for (i in 0 until 20) {
+            val ry = ((i * h / 20f) + t * (26f + (i % 3) * 12f)) % h
+            val rw = w * (0.25f + 0.28f * (0.5f + 0.5f * sin(i * 1.4f + t)))
+            val rx = w * (0.5f + 0.22f * sin(i * 2.1f + t * 0.4f))
+            val alpha = (20 + 28 * (0.5f + 0.5f * sin(t * 2f + i))).toInt()
+            strokePaint.color = Color.argb(alpha, 142, 208, 190)
+            strokePaint.strokeWidth = 2.4f
             canvas.drawLine(rx - rw * 0.5f, ry, rx + rw * 0.5f, ry, strokePaint)
         }
     }
 
-    private fun drawAtmosphereScrim(
-        canvas: Canvas,
-        width: Int,
-        height: Int,
-        darkness: Float,
-        preset: TextStylePreset
-    ) {
+    private fun drawAtmosphereScrim(canvas: Canvas, width: Int, height: Int, darkness: Float) {
         val alphaBase = (darkness.coerceIn(0f, 0.85f) * 255).toInt()
-        val centerAlpha = (alphaBase * 1.15f).toInt().coerceIn(0, 225)
-        val edgeAlpha = (alphaBase * 1.35f).toInt().coerceIn(0, 240)
+        val edgeAlpha = (alphaBase * 1.3f).toInt().coerceIn(0, 235)
         overlayPaint.shader = LinearGradient(
             0f, 0f, 0f, height.toFloat(),
             intArrayOf(
-                Color.argb(edgeAlpha, 3, 12, 9),
-                Color.argb(centerAlpha, 4, 15, 11),
-                Color.argb(centerAlpha, 4, 15, 11),
-                Color.argb(edgeAlpha, 2, 9, 7)
+                Color.argb(edgeAlpha, 6, 8, 10),
+                Color.argb(alphaBase, 8, 10, 12),
+                Color.argb(alphaBase, 8, 10, 12),
+                Color.argb(edgeAlpha, 5, 7, 9)
             ),
-            floatArrayOf(0f, 0.28f, 0.72f, 1f),
+            floatArrayOf(0f, 0.26f, 0.72f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), overlayPaint)
         overlayPaint.shader = null
-
-        if (preset == TextStylePreset.CLASSIC_GOLD) {
-            // Subtle luxury gold corner border lines
-            strokePaint.color = Color.argb(72, 227, 190, 106)
-            strokePaint.strokeWidth = width * 0.0025f
-            val inset = width * 0.055f
-            canvas.drawRoundRect(inset, inset, width - inset, height - inset, width * 0.03f, width * 0.03f, strokePaint)
-        }
-    }
-
-    private fun drawSubtleMotes(canvas: Canvas, width: Int, height: Int, t: Float, accentColor: Int) {
-        val r = Color.red(accentColor)
-        val g = Color.green(accentColor)
-        val b = Color.blue(accentColor)
-        for (i in 0 until 18) {
-            val baseX = ((i * 151.9f) % 1000f) / 1000f * width
-            val driftX = sin(t * 0.45f + i * 1.3f) * (width * 0.03f)
-            val y = (height - ((i * 123.7f + t * (16f + (i % 4) * 6f)) % (height + 40f)))
-            val alpha = (24 + 45 * (0.5f + 0.5f * sin(t * 1.8f + i))).toInt()
-            shapePaint.color = Color.argb(alpha, r, g, b)
-            canvas.drawCircle(baseX + driftX, y, width * (0.0028f + (i % 3) * 0.0014f), shapePaint)
-        }
-    }
-
-    private fun drawTextBlock(
-        canvas: Canvas,
-        width: Int,
-        height: Int,
-        project: VideoProject,
-        anim: AnimationFrameState
-    ) {
-        val contentWidth = (width * 0.80f).toInt()
-        val scale = project.textScale.coerceIn(0.65f, 1.55f)
-        val accent = project.accentColorArgb.toInt()
-        val mainColor = project.textColorArgb.toInt()
-
-        val showArabic = project.languageMode in setOf(
-            LanguageMode.ARABIC_ENGLISH, LanguageMode.ARABIC_URDU,
-            LanguageMode.TRILINGUAL, LanguageMode.ARABIC_ONLY
-        ) && project.arabicText.isNotBlank()
-
-        val showUrdu = project.languageMode in setOf(
-            LanguageMode.ARABIC_URDU, LanguageMode.TRILINGUAL, LanguageMode.URDU_ONLY
-        ) && project.urduText.isNotBlank()
-
-        val showEnglish = project.languageMode in setOf(
-            LanguageMode.ARABIC_ENGLISH, LanguageMode.TRILINGUAL, LanguageMode.ENGLISH_ONLY
-        ) && project.englishText.isNotBlank()
-
-        // Configure paints with shadow if enabled
-        val shadowR = if (project.shadowEnabled) project.shadowRadius * (width / 720f) else 0f
-        val shadowCol = if (project.textStylePreset == TextStylePreset.CINEMATIC_GLOW) {
-            Color.argb(180, Color.red(accent), Color.green(accent), Color.blue(accent))
-        } else {
-            Color.argb(210, 0, 0, 0)
-        }
-
-        arabicPaint.apply {
-            typeface = getTypeface(project.arabicFont)
-            textSize = width * 0.068f * scale
-            color = if (project.textStylePreset == TextStylePreset.CLASSIC_GOLD) accent else mainColor
-            setShadowLayer(shadowR, 0f, shadowR * 0.35f, shadowCol)
-        }
-
-        urduPaint.apply {
-            typeface = getTypeface(FontChoice.NASTALIQ)
-            textSize = width * 0.044f * scale
-            color = mainColor
-            setShadowLayer(shadowR * 0.8f, 0f, shadowR * 0.28f, shadowCol)
-        }
-
-        englishPaint.apply {
-            typeface = getTypeface(project.translationFont)
-            textSize = width * 0.036f * scale
-            color = mainColor
-            setShadowLayer(shadowR * 0.7f, 0f, shadowR * 0.25f, shadowCol)
-        }
-
-        refPaint.apply {
-            typeface = getTypeface(FontChoice.JAKARTA)
-            textSize = width * 0.025f * scale
-            color = accent
-            letterSpacing = 0.06f
-            setShadowLayer(shadowR * 0.5f, 0f, shadowR * 0.2f, shadowCol)
-        }
-
-        val bismillahText = if (project.showBismillah) "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ" else ""
-        val bismillahPaint = TextPaint(arabicPaint).apply {
-            textSize = width * 0.038f * scale
-            color = accent
-        }
-
-        val revealArabic = AnimationMath.applyTextReveal(project.arabicText, anim.revealFraction)
-        val revealUrdu = AnimationMath.applyTextReveal(project.urduText, anim.revealFraction)
-        val revealEnglish = AnimationMath.applyTextReveal(project.englishText, anim.revealFraction)
-
-        val bismillahLayout = if (bismillahText.isNotEmpty()) buildLayout(bismillahText, bismillahPaint, contentWidth, isRtl = true) else null
-        val arabicLayout = if (showArabic) buildLayout(revealArabic, arabicPaint, contentWidth, isRtl = true, lineSpacingMult = 1.38f) else null
-        val urduLayout = if (showUrdu) buildLayout(revealUrdu, urduPaint, contentWidth, isRtl = true, lineSpacingMult = 1.55f) else null
-        val englishLayout = if (showEnglish) buildLayout(revealEnglish, englishPaint, contentWidth, isRtl = false, lineSpacingMult = 1.28f) else null
-        val refLayout = if (project.referenceText.isNotBlank()) buildLayout(project.referenceText, refPaint, contentWidth, isRtl = false) else null
-
-        val gap = width * 0.032f * scale
-        val dividerHeight = width * 0.03f
-        var totalHeight = 0f
-        bismillahLayout?.let { totalHeight += it.height + gap * 0.7f }
-        arabicLayout?.let { totalHeight += it.height + gap * 0.6f }
-        if (arabicLayout != null && (urduLayout != null || englishLayout != null)) totalHeight += dividerHeight
-        urduLayout?.let { totalHeight += it.height + gap * 0.65f }
-        englishLayout?.let { totalHeight += it.height + gap * 0.65f }
-        refLayout?.let { totalHeight += it.height }
-
-        val centerX = width * project.textPositionX.coerceIn(0.15f, 0.85f)
-        val centerY = height * project.textPositionY.coerceIn(0.18f, 0.80f) + anim.translateYFraction * height
-
-        canvas.save()
-        canvas.translate(centerX, centerY)
-        canvas.scale(anim.scale, anim.scale)
-        val alphaLayer = (anim.alpha.coerceIn(0f, 1f) * 255).toInt()
-        if (alphaLayer < 255) {
-            canvas.saveLayerAlpha(
-                -width.toFloat(), -height.toFloat(), width.toFloat(), height.toFloat(), alphaLayer
-            )
-        }
-
-        // Optional backdrop card for Soft Veil / Emerald Accent presets
-        val padX = width * 0.055f
-        val padY = width * 0.045f
-        if (project.textStylePreset == TextStylePreset.GLASS_CARD || project.textStylePreset == TextStylePreset.EMERALD_BANNER) {
-            cardRect.set(
-                -contentWidth * 0.5f - padX,
-                -totalHeight * 0.5f - padY,
-                contentWidth * 0.5f + padX,
-                totalHeight * 0.5f + padY
-            )
-            shapePaint.color = if (project.textStylePreset == TextStylePreset.EMERALD_BANNER) {
-                Color.argb(170, 8, 36, 26)
-            } else {
-                Color.argb(128, 6, 16, 13)
-            }
-            canvas.drawRoundRect(cardRect, width * 0.04f, width * 0.04f, shapePaint)
-            strokePaint.color = Color.argb(110, Color.red(accent), Color.green(accent), Color.blue(accent))
-            strokePaint.strokeWidth = width * 0.0028f
-            canvas.drawRoundRect(cardRect, width * 0.04f, width * 0.04f, strokePaint)
-        }
-
-        var curY = -totalHeight * 0.5f
-
-        bismillahLayout?.let {
-            drawLayoutCentered(canvas, it, curY)
-            curY += it.height + gap * 0.7f
-        }
-
-        arabicLayout?.let {
-            drawLayoutCentered(canvas, it, curY)
-            curY += it.height + gap * 0.6f
-        }
-
-        if (arabicLayout != null && (urduLayout != null || englishLayout != null)) {
-            drawGoldDivider(canvas, width * 0.24f, curY + dividerHeight * 0.3f, accent)
-            curY += dividerHeight
-        }
-
-        urduLayout?.let {
-            drawLayoutCentered(canvas, it, curY)
-            curY += it.height + gap * 0.65f
-        }
-
-        englishLayout?.let {
-            drawLayoutCentered(canvas, it, curY)
-            curY += it.height + gap * 0.65f
-        }
-
-        refLayout?.let {
-            drawLayoutCentered(canvas, it, curY)
-        }
-
-        if (alphaLayer < 255) {
-            canvas.restore()
-        }
-        canvas.restore()
-    }
-
-    private fun drawGoldDivider(canvas: Canvas, totalW: Float, y: Float, color: Int) {
-        strokePaint.color = Color.argb(190, Color.red(color), Color.green(color), Color.blue(color))
-        strokePaint.strokeWidth = max(1.6f, totalW * 0.012f)
-        val half = totalW * 0.5f
-        val gap = totalW * 0.09f
-        canvas.drawLine(-half, y, -gap, y, strokePaint)
-        canvas.drawLine(gap, y, half, y, strokePaint)
-        // Small center diamond ornament
-        val r = totalW * 0.032f
-        path.reset()
-        path.moveTo(0f, y - r)
-        path.lineTo(r, y)
-        path.lineTo(0f, y + r)
-        path.lineTo(-r, y)
-        path.close()
-        shapePaint.color = color
-        canvas.drawPath(path, shapePaint)
     }
 
     private fun drawWatermark(canvas: Canvas, width: Int, height: Int, project: VideoProject) {
         watermarkPaint.apply {
-            typeface = getTypeface(FontChoice.JAKARTA)
-            textSize = width * 0.023f
-            color = Color.argb(165, 243, 217, 152)
-            letterSpacing = 0.09f
-            setShadowLayer(4f, 0f, 1f, Color.argb(180, 0, 0, 0))
+            typeface = getTypeface(FontChoice.JAKARTA, false)
+            textSize = width * 0.022f
+            color = Color.argb(145, 240, 242, 245)
+            letterSpacing = 0.08f
+            setShadowLayer(3f, 0f, 1f, Color.argb(160, 0, 0, 0))
         }
         val text = project.watermarkText.trim()
         val textW = watermarkPaint.measureText(text)
@@ -703,28 +506,8 @@ class SceneCanvasRenderer(private val context: Context) {
         canvas.drawText(text, (width - textW) * 0.5f, y, watermarkPaint)
     }
 
-    private fun buildLayout(
-        text: String,
-        paint: TextPaint,
-        maxWidth: Int,
-        isRtl: Boolean,
-        lineSpacingMult: Float = 1.25f
-    ): StaticLayout {
-        val dir = if (isRtl) TextDirectionHeuristics.RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR
-        return StaticLayout.Builder
-            .obtain(text, 0, text.length, paint, max(100, maxWidth))
-            .setAlignment(Layout.Alignment.ALIGN_CENTER)
-            .setLineSpacing(0f, lineSpacingMult)
-            .setIncludePad(true)
-            .setTextDirection(dir)
-            .build()
-    }
-
-    private fun drawLayoutCentered(canvas: Canvas, layout: StaticLayout, topY: Float) {
-        canvas.save()
-        canvas.translate(-layout.width * 0.5f, topY)
-        layout.draw(canvas)
-        canvas.restore()
+    private fun containsRtl(text: String): Boolean {
+        return text.any { it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' || it in '\uFB50'..'\uFDFF' }
     }
 }
 
@@ -737,9 +520,15 @@ data class AnimationFrameState(
 
 object AnimationMath {
 
-    fun compute(style: AnimationStyle, timeSec: Float, totalDurationSec: Float): AnimationFrameState {
-        val fadeOutWindow = 1.1f
-        val fadeOut = if (totalDurationSec > 2.5f && timeSec > totalDurationSec - fadeOutWindow) {
+    fun compute(
+        style: AnimationStyle,
+        timeSec: Float,
+        totalDurationSec: Float,
+        animDurationSec: Float = 0.9f
+    ): AnimationFrameState {
+        val dur = animDurationSec.coerceIn(0.3f, 3.0f)
+        val fadeOutWindow = min(dur, max(0.35f, totalDurationSec * 0.25f))
+        val fadeOut = if (totalDurationSec > 1.8f && timeSec > totalDurationSec - fadeOutWindow) {
             ((totalDurationSec - timeSec) / fadeOutWindow).coerceIn(0f, 1f)
         } else {
             1f
@@ -748,31 +537,31 @@ object AnimationMath {
         return when (style) {
             AnimationStyle.NONE -> AnimationFrameState(alpha = 1f)
             AnimationStyle.FADE_IN -> {
-                val enter = smoothStep((timeSec / 1.4f).coerceIn(0f, 1f))
+                val enter = smoothStep((timeSec / dur).coerceIn(0f, 1f))
                 AnimationFrameState(alpha = enter * fadeOut)
             }
             AnimationStyle.SLIDE_UP -> {
-                val enter = smoothStep((timeSec / 1.5f).coerceIn(0f, 1f))
+                val enter = smoothStep((timeSec / dur).coerceIn(0f, 1f))
                 AnimationFrameState(
                     alpha = enter * fadeOut,
-                    translateYFraction = (1f - enter) * 0.06f
+                    translateYFraction = (1f - enter) * 0.045f
                 )
             }
             AnimationStyle.ZOOM_REVEAL -> {
-                val enter = smoothStep((timeSec / 1.6f).coerceIn(0f, 1f))
-                val slowDrift = 1f + (timeSec / max(1f, totalDurationSec)) * 0.04f
+                val enter = smoothStep((timeSec / dur).coerceIn(0f, 1f))
+                val slowDrift = 1f + (timeSec / max(1f, totalDurationSec)) * 0.03f
                 AnimationFrameState(
                     alpha = enter * fadeOut,
-                    scale = (0.90f + 0.10f * enter) * slowDrift
+                    scale = (0.93f + 0.07f * enter) * slowDrift
                 )
             }
             AnimationStyle.TYPEWRITER -> {
-                val reveal = (timeSec / min(4.2f, max(2.2f, totalDurationSec * 0.35f))).coerceIn(0f, 1f)
+                val reveal = (timeSec / min(3.8f, max(1.8f, totalDurationSec * 0.35f))).coerceIn(0f, 1f)
                 AnimationFrameState(alpha = fadeOut, revealFraction = max(0.08f, reveal))
             }
             AnimationStyle.PULSE_GLOW -> {
-                val enter = smoothStep((timeSec / 1.2f).coerceIn(0f, 1f))
-                val breathe = 1f + 0.018f * sin(timeSec * 1.4f * PI.toFloat() * 0.5f)
+                val enter = smoothStep((timeSec / dur).coerceIn(0f, 1f))
+                val breathe = 1f + 0.015f * sin(timeSec * 1.4f * PI.toFloat() * 0.5f)
                 AnimationFrameState(alpha = enter * fadeOut, scale = breathe)
             }
         }

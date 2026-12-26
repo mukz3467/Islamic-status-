@@ -10,27 +10,21 @@ import android.view.TextureView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -43,10 +37,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -56,80 +47,72 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import coil.compose.AsyncImage
 import com.example.data.model.AmbientSound
 import com.example.data.model.BackgroundScene
 import com.example.data.model.FontChoice
-import com.example.data.model.LanguageMode
+import com.example.data.model.LayerTextAlign
 import com.example.data.model.ProceduralSceneType
-import com.example.data.model.TextStylePreset
+import com.example.data.model.TextLayer
+import com.example.data.model.TextLayerKind
 import com.example.data.model.VideoProject
-import com.example.ui.theme.AmiriFontFamily
-import com.example.ui.theme.CairoFontFamily
+import com.example.data.model.VideoScaleMode
+import com.example.data.model.VideoTimelineClip
+import com.example.ui.theme.EmeraldAccent
 import com.example.ui.theme.NastaliqUrduFontFamily
 import com.example.ui.theme.PlayfairDisplayFontFamily
 import com.example.ui.theme.PlusJakartaSansFontFamily
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import com.example.video.AmbientAudioGenerator
 import com.example.video.AnimationMath
 import com.example.video.SceneCanvasRenderer
-import kotlinx.coroutines.delay
 import java.io.File
 import kotlin.math.roundToInt
 
 /**
- * Live 9:16 vertical WYSIWYG stage matching our native MediaCodec MP4 export engine.
- * Supports Ken Burns motion on bundled artwork, animated procedural Canvas scenes,
- * real TextureView MediaPlayer playback for imported videos (with trim & speed),
- * live ambient audio preview, and touch-drag text positioning.
+ * Live 9:16 vertical CapCut-style preview stage synchronized with [playheadMs].
+ * Plays REAL bundled res/raw H.264 MP4 clips OR user-imported videos with MediaPlayer,
+ * renders animated procedural backdrops when selected, and displays all active TextLayer
+ * tracks with selection outline and direct touch-drag repositioning.
  */
 @Composable
 fun VideoPreviewStage(
     project: VideoProject,
+    activeClip: VideoTimelineClip?,
     scene: BackgroundScene,
+    playheadMs: Long,
     isPlaying: Boolean,
-    enableTextDrag: Boolean = false,
-    onTextPositionChanged: ((Float, Float) -> Unit)? = null,
+    selectedTextLayerId: String?,
+    onSelectTextLayer: (String?) -> Unit,
+    onMoveTextLayer: (String, Float, Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val renderer = remember(context) { SceneCanvasRenderer(context) }
-    var elapsedSec by remember { mutableFloatStateOf(0f) }
 
-    // Advance playback clock when preview is running
-    LaunchedEffect(isPlaying, project.durationSeconds, project.videoSpeed) {
-        if (!isPlaying) return@LaunchedEffect
-        val stepMs = 33L
-        while (true) {
-            delay(stepMs)
-            val delta = (stepMs / 1000f) * (if (scene.isImported) 1f else project.videoSpeed)
-            val next = elapsedSec + delta
-            elapsedSec = if (next >= project.durationSeconds) 0f else next
-        }
-    }
-
-    // Live ambient or custom audio preview when playing
-    DisposableEffect(isPlaying, project.ambientSound, project.audioVolume, project.customAudioUri) {
+    // Audio track preview synchronized with play/mute/volume
+    val audioCfg = project.audioConfig
+    DisposableEffect(isPlaying, audioCfg.sound, audioCfg.volume, audioCfg.muted, audioCfg.customAudioUri) {
         var ambientTrack: AudioTrack? = null
         var customPlayer: MediaPlayer? = null
-        if (isPlaying) {
-            if (project.ambientSound == AmbientSound.CUSTOM && !project.customAudioUri.isNullOrBlank()) {
-                val f = File(project.customAudioUri)
+        if (isPlaying && !audioCfg.muted) {
+            if (audioCfg.sound == AmbientSound.CUSTOM && !audioCfg.customAudioUri.isNullOrBlank()) {
+                val f = File(audioCfg.customAudioUri)
                 if (f.exists()) {
                     customPlayer = runCatching {
                         MediaPlayer().apply {
                             setDataSource(f.absolutePath)
-                            isLooping = true
-                            setVolume(project.audioVolume, project.audioVolume)
+                            isLooping = audioCfg.loop
+                            setVolume(audioCfg.volume, audioCfg.volume)
                             prepare()
+                            if (audioCfg.trimStartMs > 0) seekTo(audioCfg.trimStartMs.toInt())
                             start()
                         }
                     }.getOrNull()
                 }
-            } else if (project.ambientSound != AmbientSound.NONE) {
-                ambientTrack = AmbientAudioGenerator.createLoopingPreviewTrack(
-                    project.ambientSound,
-                    project.audioVolume
-                )
+            } else if (audioCfg.sound != AmbientSound.NONE) {
+                ambientTrack = AmbientAudioGenerator.createLoopingPreviewTrack(audioCfg.sound, audioCfg.volume)
             }
         }
         onDispose {
@@ -138,48 +121,73 @@ fun VideoPreviewStage(
         }
     }
 
-    val totalDuration = project.durationSeconds.coerceAtLeast(1).toFloat()
-    val progress = (elapsedSec / totalDuration).coerceIn(0f, 1f)
-    val anim = AnimationMath.compute(project.animationStyle, elapsedSec, totalDuration)
+    val timeSec = playheadMs / 1000f
+    val totalDurSec = project.durationSeconds.coerceAtLeast(1).toFloat()
+    val progress = (timeSec / totalDurSec).coerceIn(0f, 1f)
 
     BoxWithConstraints(
         modifier = modifier
             .aspectRatio(9f / 16f)
-            .clip(RoundedCornerShape(22.dp))
-            .background(Color(0xFF06150F))
-            .border(1.dp, Color(0xFF285544), RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF0A0B0D))
+            .border(1.dp, Color(0xFF282D35), RoundedCornerShape(14.dp))
+            .clickable { onSelectTextLayer(null) }
     ) {
         val stageW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val stageH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        val scaleFactor = (stageW / 320f).coerceIn(0.45f, 1.35f)
 
-        // 1. Background layer
+        // 1. Background real video or generated motion scene
+        val rawRes = activeClip?.rawVideoRes ?: scene.rawVideoRes
+        val videoPath = activeClip?.videoUri ?: scene.videoUri
+        val clipSpeed = activeClip?.speed ?: 1.0f
+        val clipRot = activeClip?.rotationDeg ?: 0f
+        val clipOffsetX = (activeClip?.offsetX ?: 0f) * stageW
+        val clipOffsetY = (activeClip?.offsetY ?: 0f) * stageH
+        val isFit = activeClip?.scaleMode == VideoScaleMode.FIT
+
         when {
-            scene.isImported && !scene.videoUri.isNullOrBlank() -> {
-                ImportedVideoTexturePreview(
-                    videoPath = scene.videoUri,
+            !videoPath.isNullOrBlank() && File(videoPath).exists() -> {
+                RealVideoTextureSurface(
+                    sourceKey = videoPath,
+                    rawResId = null,
+                    filePath = videoPath,
                     isPlaying = isPlaying,
-                    speed = project.videoSpeed,
-                    trimStartMs = project.trimStartMs,
-                    trimEndMs = project.trimEndMs,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            scene.drawableRes != null -> {
-                val previewPainter = if (LocalInspectionMode.current) painterResource(scene.drawableRes) else null
-                val zoom = 1.0f + 0.11f * progress
-                AsyncImage(
-                    model = scene.drawableRes,
-                    contentDescription = scene.title,
-                    placeholder = previewPainter,
-                    error = previewPainter,
-                    contentScale = ContentScale.Crop,
+                    speed = clipSpeed,
+                    muted = activeClip?.muted ?: true,
+                    loop = activeClip?.loop ?: true,
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            scaleX = zoom
-                            scaleY = zoom
-                            translationX = (progress - 0.5f) * stageW * 0.03f
-                            translationY = -(progress - 0.5f) * stageH * 0.02f
+                            rotationZ = clipRot
+                            translationX = clipOffsetX
+                            translationY = clipOffsetY
+                            if (isFit) {
+                                scaleX = 0.88f
+                                scaleY = 0.88f
+                            }
+                        }
+                )
+            }
+            rawRes != null -> {
+                RealVideoTextureSurface(
+                    sourceKey = "raw_$rawRes",
+                    rawResId = rawRes,
+                    filePath = null,
+                    isPlaying = isPlaying,
+                    speed = clipSpeed,
+                    muted = true,
+                    loop = activeClip?.loop ?: true,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            rotationZ = clipRot
+                            translationX = clipOffsetX
+                            translationY = clipOffsetY
+                            if (isFit) {
+                                scaleX = 0.88f
+                                scaleY = 0.88f
+                            }
                         }
                 )
             }
@@ -191,7 +199,7 @@ fun VideoPreviewStage(
                             width = size.width.toInt().coerceAtLeast(1),
                             height = size.height.toInt().coerceAtLeast(1),
                             type = scene.proceduralType,
-                            timeSec = elapsedSec,
+                            timeSec = timeSec,
                             progress = progress
                         )
                     }
@@ -199,13 +207,13 @@ fun VideoPreviewStage(
             }
         }
 
-        // 2. Gradient scrim & Classic Gold decorative border
+        // 2. Readability scrim
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(
+                        listOf(
                             Color.Black.copy(alpha = (project.overlayDarkness * 1.15f).coerceIn(0f, 0.9f)),
                             Color.Black.copy(alpha = project.overlayDarkness.coerceIn(0f, 0.85f)),
                             Color.Black.copy(alpha = (project.overlayDarkness * 1.25f).coerceIn(0f, 0.92f))
@@ -214,241 +222,166 @@ fun VideoPreviewStage(
                 )
         )
 
-        if (project.textStylePreset == TextStylePreset.CLASSIC_GOLD) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(14.dp)
-                    .border(
-                        width = 0.8.dp,
-                        color = Color(project.accentColorArgb).copy(alpha = 0.45f),
-                        shape = RoundedCornerShape(14.dp)
-                    )
+        // 3. Multi-track Text Layers sorted by layerOrder
+        val visibleLayers = project.textLayers
+            .sortedBy { it.layerOrder }
+            .filter { it.visible && it.text.isNotBlank() && playheadMs in it.startMs..it.endMs }
+
+        visibleLayers.forEach { layer ->
+            PreviewTextLayerNode(
+                layer = layer,
+                playheadMs = playheadMs,
+                stageW = stageW,
+                stageH = stageH,
+                scaleFactor = scaleFactor,
+                isSelected = layer.id == selectedTextLayerId,
+                onSelect = { onSelectTextLayer(layer.id) },
+                onDrag = { nx, ny -> onMoveTextLayer(layer.id, nx, ny) }
             )
         }
 
-        // 3. Typography Overlay (Draggable in Editor mode)
-        val mainTextColor = Color(project.textColorArgb)
-        val accentColor = Color(project.accentColorArgb)
-        val shadow = if (project.shadowEnabled) {
-            Shadow(
-                color = if (project.textStylePreset == TextStylePreset.CINEMATIC_GLOW) {
-                    accentColor.copy(alpha = 0.8f)
-                } else {
-                    Color.Black.copy(alpha = 0.85f)
-                },
-                offset = Offset(0f, 2f),
-                blurRadius = project.shadowRadius
-            )
-        } else null
-
-        val showArabic = project.languageMode in setOf(
-            LanguageMode.ARABIC_ENGLISH, LanguageMode.ARABIC_URDU,
-            LanguageMode.TRILINGUAL, LanguageMode.ARABIC_ONLY
-        ) && project.arabicText.isNotBlank()
-
-        val showUrdu = project.languageMode in setOf(
-            LanguageMode.ARABIC_URDU, LanguageMode.TRILINGUAL, LanguageMode.URDU_ONLY
-        ) && project.urduText.isNotBlank()
-
-        val showEnglish = project.languageMode in setOf(
-            LanguageMode.ARABIC_ENGLISH, LanguageMode.TRILINGUAL, LanguageMode.ENGLISH_ONLY
-        ) && project.englishText.isNotBlank()
-
-        val cardBgModifier = when (project.textStylePreset) {
-            TextStylePreset.GLASS_CARD -> Modifier
-                .background(Color(0x8006100D), RoundedCornerShape(16.dp))
-                .border(0.8.dp, accentColor.copy(alpha = 0.42f), RoundedCornerShape(16.dp))
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-            TextStylePreset.EMERALD_BANNER -> Modifier
-                .background(Color(0xB308241A), RoundedCornerShape(16.dp))
-                .border(1.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-            else -> Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
-        }
-
-        val scaleFactor = (stageW / 320f).coerceIn(0.45f, 1.35f) * project.textScale
-        val dragModifier = if (enableTextDrag && onTextPositionChanged != null) {
-            Modifier.pointerInput(project.textPositionX, project.textPositionY, stageW, stageH) {
-                detectDragGestures { change, dragAmount ->
-                    change.consume()
-                    val newX = (project.textPositionX + dragAmount.x / stageW).coerceIn(0.2f, 0.8f)
-                    val newY = (project.textPositionY + dragAmount.y / stageH).coerceIn(0.2f, 0.78f)
-                    onTextPositionChanged(newX, newY)
-                }
-            }
-        } else {
-            Modifier
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(0.88f)
-                .align(Alignment.TopCenter)
-                .offset {
-                    val xPx = ((project.textPositionX - 0.5f) * stageW).roundToInt()
-                    val yPx = (project.textPositionY * stageH - stageH * 0.22f + anim.translateYFraction * stageH).roundToInt()
-                    IntOffset(xPx, yPx.coerceIn(24, (stageH * 0.65f).toInt()))
-                }
-                .graphicsLayer {
-                    scaleX = anim.scale
-                    scaleY = anim.scale
-                }
-                .alpha(anim.alpha.coerceIn(0f, 1f))
-                .then(dragModifier)
-                .then(cardBgModifier),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                if (project.showBismillah) {
-                    Text(
-                        text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
-                        style = TextStyle(
-                            fontFamily = fontFamilyFor(project.arabicFont),
-                            fontSize = (12.5f * scaleFactor).sp,
-                            color = accentColor,
-                            textDirection = TextDirection.Rtl,
-                            shadow = shadow
-                        ),
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(Modifier.height((6 * scaleFactor).dp))
-                }
-
-                if (showArabic) {
-                    Text(
-                        text = AnimationMath.applyTextReveal(project.arabicText, anim.revealFraction),
-                        style = TextStyle(
-                            fontFamily = fontFamilyFor(project.arabicFont),
-                            fontSize = (21f * scaleFactor).sp,
-                            lineHeight = (30f * scaleFactor).sp,
-                            fontWeight = FontWeight.Normal,
-                            color = if (project.textStylePreset == TextStylePreset.CLASSIC_GOLD) accentColor else mainTextColor,
-                            textDirection = TextDirection.Rtl,
-                            shadow = shadow
-                        ),
-                        textAlign = TextAlign.Center
-                    )
-                }
-
-                if (showArabic && (showUrdu || showEnglish)) {
-                    Spacer(Modifier.height((8 * scaleFactor).dp))
-                    GoldOrnamentalDivider(
-                        width = (88 * scaleFactor).coerceIn(48f, 120f).dp,
-                        color = accentColor
-                    )
-                    Spacer(Modifier.height((8 * scaleFactor).dp))
-                }
-
-                if (showUrdu) {
-                    Text(
-                        text = AnimationMath.applyTextReveal(project.urduText, anim.revealFraction),
-                        style = TextStyle(
-                            fontFamily = NastaliqUrduFontFamily,
-                            fontSize = (13.5f * scaleFactor).sp,
-                            lineHeight = (23f * scaleFactor).sp,
-                            color = mainTextColor,
-                            textDirection = TextDirection.Rtl,
-                            shadow = shadow
-                        ),
-                        textAlign = TextAlign.Center
-                    )
-                    if (showEnglish) Spacer(Modifier.height((7 * scaleFactor).dp))
-                }
-
-                if (showEnglish) {
-                    Text(
-                        text = AnimationMath.applyTextReveal(project.englishText, anim.revealFraction),
-                        style = TextStyle(
-                            fontFamily = fontFamilyFor(project.translationFont),
-                            fontSize = (11.5f * scaleFactor).sp,
-                            lineHeight = (16.5f * scaleFactor).sp,
-                            color = mainTextColor.copy(alpha = 0.96f),
-                            shadow = shadow
-                        ),
-                        textAlign = TextAlign.Center
-                    )
-                }
-
-                if (project.referenceText.isNotBlank()) {
-                    Spacer(Modifier.height((8 * scaleFactor).dp))
-                    Text(
-                        text = project.referenceText,
-                        style = TextStyle(
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = (8.5f * scaleFactor).sp,
-                            letterSpacing = 0.6.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = accentColor,
-                            shadow = shadow
-                        ),
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-        }
-
-        // 4. Watermark overlay
+        // 4. Watermark
         if (project.showWatermark && project.watermarkText.isNotBlank()) {
             Text(
                 text = project.watermarkText,
                 style = TextStyle(
                     fontFamily = PlusJakartaSansFontFamily,
-                    fontSize = (8.5f * (stageW / 320f).coerceIn(0.6f, 1.3f)).sp,
-                    letterSpacing = 1.2.sp,
-                    color = accentColor.copy(alpha = 0.72f),
-                    shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 1f), 4f)
+                    fontSize = (8f * scaleFactor).sp,
+                    letterSpacing = 1.0.sp,
+                    color = Color.White.copy(alpha = 0.62f),
+                    shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 1f), 3f)
                 ),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .offset {
-                        IntOffset(0, (project.watermarkPositionY * stageH).roundToInt())
-                    }
+                    .offset { IntOffset(0, (project.watermarkPositionY * stageH).roundToInt()) }
             )
         }
     }
 }
 
 @Composable
-private fun ImportedVideoTexturePreview(
-    videoPath: String,
-    isPlaying: Boolean,
-    speed: Float,
-    trimStartMs: Long,
-    trimEndMs: Long,
-    modifier: Modifier = Modifier
+private fun PreviewTextLayerNode(
+    layer: TextLayer,
+    playheadMs: Long,
+    stageW: Float,
+    stageH: Float,
+    scaleFactor: Float,
+    isSelected: Boolean,
+    onSelect: () -> Unit,
+    onDrag: (Float, Float) -> Unit
 ) {
-    val playerHolder = remember { arrayOfNulls<MediaPlayer>(1) }
+    val localSec = ((playheadMs - layer.startMs).coerceAtLeast(0L)) / 1000f
+    val durSec = layer.durationMs.coerceAtLeast(500L) / 1000f
+    val anim = AnimationMath.compute(layer.animationIn, localSec, durSec, layer.animDurationMs / 1000f)
+    val finalAlpha = (anim.alpha * layer.opacity).coerceIn(0f, 1f)
+    if (finalAlpha <= 0.01f) return
 
-    LaunchedEffect(isPlaying, speed) {
-        val player = playerHolder[0] ?: return@LaunchedEffect
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                player.playbackParams = PlaybackParams().setSpeed(speed.coerceIn(0.5f, 2.0f))
-            }
-            if (isPlaying && !player.isPlaying) player.start()
-            else if (!isPlaying && player.isPlaying) player.pause()
-        }
+    val isRtl = layer.kind == TextLayerKind.URDU ||
+        layer.kind == TextLayerKind.REFERENCE ||
+        layer.fontChoice == FontChoice.NASTALIQ ||
+        layer.text.any { it in '\u0600'..'\u06FF' }
+    val align = when (layer.alignment) {
+        LayerTextAlign.START -> if (isRtl) TextAlign.Start else TextAlign.Start
+        LayerTextAlign.END -> if (isRtl) TextAlign.End else TextAlign.End
+        LayerTextAlign.CENTER -> TextAlign.Center
+    }
+    val shadow = if (layer.shadowEnabled) {
+        Shadow(Color.Black.copy(alpha = 0.88f), Offset(0f, 2f), layer.shadowRadius)
+    } else null
+
+    val isNastaliq = layer.fontChoice == FontChoice.NASTALIQ
+    val bgMod = if (layer.bgOpacity > 0.01f) {
+        Modifier
+            .background(Color(layer.bgColorArgb).copy(alpha = layer.bgOpacity), RoundedCornerShape(10.dp))
+            .padding(horizontal = 12.dp, vertical = if (isNastaliq) 10.dp else 6.dp)
+    } else {
+        Modifier.padding(horizontal = 8.dp, vertical = if (isNastaliq) 6.dp else 3.dp)
     }
 
-    LaunchedEffect(isPlaying, trimStartMs, trimEndMs) {
-        if (!isPlaying) return@LaunchedEffect
-        while (true) {
-            delay(200L)
-            val player = playerHolder[0] ?: continue
-            runCatching {
-                val pos = player.currentPosition.toLong()
-                if (trimEndMs > trimStartMs + 500L && (pos >= trimEndMs || pos < trimStartMs)) {
-                    player.seekTo(trimStartMs.toInt())
+    val selMod = if (isSelected) {
+        Modifier.border(1.2.dp, EmeraldAccent, RoundedCornerShape(10.dp))
+    } else Modifier
+
+    val effectiveLineSpacing = if (isNastaliq) layer.lineSpacingMult.coerceAtLeast(1.85f) else layer.lineSpacingMult
+
+    Box(
+        modifier = Modifier
+            .offset {
+                val x = ((layer.posX - 0.5f) * stageW).roundToInt()
+                val y = (layer.posY * stageH - 28f * scaleFactor + anim.translateYFraction * stageH).roundToInt()
+                IntOffset(x, y.coerceIn(10, (stageH * 0.88f).toInt()))
+            }
+            .graphicsLayer {
+                scaleX = anim.scale
+                scaleY = anim.scale
+            }
+            .alpha(finalAlpha)
+            .widthIn(max = (stageW * 0.86f / contextDensity()).dp)
+            .pointerInput(layer.id, layer.posX, layer.posY, stageW, stageH) {
+                detectDragGestures(
+                    onDragStart = { onSelect() }
+                ) { change, drag ->
+                    change.consume()
+                    val nx = (layer.posX + drag.x / stageW).coerceIn(0.14f, 0.86f)
+                    val ny = (layer.posY + drag.y / stageH).coerceIn(0.10f, 0.86f)
+                    onDrag(nx, ny)
                 }
             }
+            .clickable { onSelect() }
+            .then(selMod)
+            .then(bgMod)
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+            Text(
+                text = AnimationMath.applyTextReveal(layer.text, anim.revealFraction),
+                style = TextStyle(
+                    fontFamily = fontFamilyFor(layer.fontChoice),
+                    fontSize = (layer.fontSizeSp * scaleFactor).sp,
+                    lineHeight = (layer.fontSizeSp * effectiveLineSpacing * scaleFactor).sp,
+                    letterSpacing = if (isRtl) 0.sp else layer.letterSpacingEm.sp,
+                    fontWeight = if (layer.isBold && !isNastaliq) FontWeight.Bold else FontWeight.Normal,
+                    color = Color(layer.textColorArgb),
+                    textDirection = if (isRtl) TextDirection.Rtl else TextDirection.Ltr,
+                    shadow = shadow
+                ),
+                textAlign = align
+            )
+        }
+    }
+}
+
+@Composable
+private fun contextDensity(): Float = androidx.compose.ui.platform.LocalDensity.current.density
+
+@Composable
+fun RealVideoTextureSurface(
+    sourceKey: String,
+    rawResId: Int?,
+    filePath: String?,
+    isPlaying: Boolean,
+    speed: Float,
+    muted: Boolean,
+    loop: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val playerHolder = remember(sourceKey) { arrayOfNulls<MediaPlayer>(1) }
+
+    LaunchedEffect(sourceKey, isPlaying, speed, muted, loop) {
+        val mp = playerHolder[0] ?: return@LaunchedEffect
+        runCatching {
+            mp.isLooping = loop
+            val vol = if (muted) 0f else 0.7f
+            mp.setVolume(vol, vol)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                mp.playbackParams = PlaybackParams().setSpeed(speed.coerceIn(0.5f, 2.0f))
+            }
+            if (isPlaying && !mp.isPlaying) mp.start()
+            else if (!isPlaying && mp.isPlaying) mp.pause()
         }
     }
 
-    DisposableEffect(videoPath) {
+    DisposableEffect(sourceKey) {
         onDispose {
             runCatching {
                 playerHolder[0]?.stop()
@@ -460,18 +393,25 @@ private fun ImportedVideoTexturePreview(
 
     AndroidView(
         modifier = modifier,
+        update = { },
         factory = { ctx ->
             TextureView(ctx).apply {
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, w: Int, h: Int) {
                         runCatching {
                             val mp = MediaPlayer().apply {
-                                setDataSource(videoPath)
+                                if (!filePath.isNullOrBlank()) {
+                                    setDataSource(filePath)
+                                } else if (rawResId != null) {
+                                    val afd = context.resources.openRawResourceFd(rawResId)
+                                    setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                                    afd.close()
+                                }
                                 setSurface(Surface(surface))
-                                isLooping = true
-                                setVolume(0f, 0f) // Audio controlled by editor track
+                                isLooping = loop
+                                val vol = if (muted) 0f else 0.7f
+                                setVolume(vol, vol)
                                 setOnPreparedListener { ready ->
-                                    if (trimStartMs > 0) ready.seekTo(trimStartMs.toInt())
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                                         runCatching {
                                             ready.playbackParams = PlaybackParams().setSpeed(speed.coerceIn(0.5f, 2.0f))
@@ -484,7 +424,6 @@ private fun ImportedVideoTexturePreview(
                             playerHolder[0] = mp
                         }
                     }
-
                     override fun onSurfaceTextureSizeChanged(s: SurfaceTexture, w: Int, h: Int) = Unit
                     override fun onSurfaceTextureDestroyed(s: SurfaceTexture): Boolean {
                         runCatching {
@@ -523,8 +462,6 @@ fun ProceduralSceneThumbnail(
 }
 
 fun fontFamilyFor(choice: FontChoice): FontFamily = when (choice) {
-    FontChoice.AMIRI -> AmiriFontFamily
-    FontChoice.CAIRO -> CairoFontFamily
     FontChoice.NASTALIQ -> NastaliqUrduFontFamily
     FontChoice.PLAYFAIR -> PlayfairDisplayFontFamily
     FontChoice.JAKARTA -> PlusJakartaSansFontFamily

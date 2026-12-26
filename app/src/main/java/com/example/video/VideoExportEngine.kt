@@ -12,9 +12,12 @@ import android.media.MediaMuxer
 import android.view.Surface
 import com.example.data.model.AmbientSound
 import com.example.data.model.BackgroundScene
+import com.example.data.model.EncoderCapabilities
 import com.example.data.model.ExportResolution
 import com.example.data.model.SavedVideo
 import com.example.data.model.VideoProject
+import com.example.data.model.VideoTimelineClip
+import com.example.editing.TimelineOperations
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -25,14 +28,10 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Genuine native Android MP4 video exporter using MediaCodec (H.264 + AAC) and MediaMuxer.
- * Supports:
- *  - Bundled scenic images with cinematic Ken Burns motion
- *  - Procedural animated scenes (Rain, Mountains, Birds, Lanterns, Stream)
- *  - Imported user videos with trim & playback speed adjustment
- *  - Full Arabic, Urdu (Nastaliq RTL), and English Canvas overlay rendering
- *  - Synthesized ambient nature audio or custom imported AAC/M4A audio muxing
- *  - Low-RAM safe resolution fallback (1080p -> 720p)
+ * Multi-track native Android MP4 video exporter (H.264 + AAC) using MediaCodec & MediaMuxer.
+ * Decodes real bundled res/raw MP4 videos AND imported device videos across multiple timeline
+ * clips with speed, trim, loop, FIT/FILL, rotation, multi-layer text rendering, fade-in/out audio,
+ * and safe encoder capability fallbacks.
  */
 class VideoExportEngine(private val context: Context) {
 
@@ -40,8 +39,9 @@ class VideoExportEngine(private val context: Context) {
 
     suspend fun exportProject(
         project: VideoProject,
-        scene: BackgroundScene,
+        scenes: List<BackgroundScene>,
         lowRamMode: Boolean,
+        capabilities: EncoderCapabilities,
         onProgress: (Float, String) -> Unit
     ): Result<SavedVideo> = withContext(Dispatchers.IO) {
         runCatching {
@@ -52,21 +52,24 @@ class VideoExportEngine(private val context: Context) {
                 .ifBlank { "noor_video" }
             val outputFile = File(exportsDir, "${safeName}_${System.currentTimeMillis()}.mp4")
 
-            val targetResolution = if (lowRamMode) ExportResolution.HD_720P else project.resolution
-            val fps = if (lowRamMode) min(24, project.fps) else project.fps.coerceIn(24, 30)
+            val wantRes = if (lowRamMode || (project.resolution == ExportResolution.FHD_1080P && !capabilities.supports1080p)) {
+                ExportResolution.HD_720P
+            } else project.resolution
 
-            onProgress(0.03f, "Preparing video encoder…")
+            val maxAllowedFps = if (wantRes == ExportResolution.FHD_1080P) capabilities.maxFps1080p else capabilities.maxFps720p
+            val targetFps = if (lowRamMode) min(24, project.fps) else project.fps.coerceIn(24, maxAllowedFps.coerceAtLeast(30))
 
-            // Attempt preferred resolution, gracefully fall back to 720p if hardware encoder refuses 1080p
-            val effectiveRes = try {
-                encodeToMp4(outputFile, project, scene, targetResolution, fps, onProgress)
-                targetResolution
+            onProgress(0.03f, "Preparing H.264 encoder (${wantRes.shortLabel} @ ${targetFps}fps)…")
+
+            val (effRes, effFps) = try {
+                encodeToMp4(outputFile, project, scenes, wantRes, targetFps, onProgress)
+                wantRes to targetFps
             } catch (e: Exception) {
-                if (targetResolution == ExportResolution.FHD_1080P) {
-                    onProgress(0.05f, "Switching to 720p for device compatibility…")
+                if (wantRes == ExportResolution.FHD_1080P || targetFps > 30) {
+                    onProgress(0.05f, "Retrying with 720p / 30 FPS compatibility mode…")
                     outputFile.delete()
-                    encodeToMp4(outputFile, project, scene, ExportResolution.HD_720P, 24, onProgress)
-                    ExportResolution.HD_720P
+                    encodeToMp4(outputFile, project, scenes, ExportResolution.HD_720P, 30, onProgress)
+                    ExportResolution.HD_720P to 30
                 } else {
                     outputFile.delete()
                     throw e
@@ -83,10 +86,11 @@ class VideoExportEngine(private val context: Context) {
                 title = project.title,
                 filePath = outputFile.absolutePath,
                 durationSeconds = project.durationSeconds,
-                width = effectiveRes.width,
-                height = effectiveRes.height,
+                width = effRes.width,
+                height = effRes.height,
+                fps = effFps,
                 fileSizeBytes = outputFile.length(),
-                backgroundId = scene.id,
+                backgroundId = project.backgroundId,
                 referenceText = project.referenceText,
                 createdAt = System.currentTimeMillis()
             )
@@ -96,47 +100,36 @@ class VideoExportEngine(private val context: Context) {
     private suspend fun encodeToMp4(
         outputFile: File,
         project: VideoProject,
-        scene: BackgroundScene,
+        scenes: List<BackgroundScene>,
         resolution: ExportResolution,
         fps: Int,
         onProgress: (Float, String) -> Unit
     ) {
         val width = resolution.width
         val height = resolution.height
-        val durationSec = project.durationSeconds.coerceIn(5, 60)
+        val durationSec = project.durationSeconds.coerceIn(5, 120)
         val totalFrames = durationSec * fps
-        val frameDurationUs = 1_000_000L / fps
 
         var videoEncoder: MediaCodec? = null
         var audioEncoder: MediaCodec? = null
         var inputSurface: Surface? = null
         var muxer: MediaMuxer? = null
-        var retriever: MediaMetadataRetriever? = null
         var customExtractor: MediaExtractor? = null
-        var bundledBitmap: Bitmap? = null
+
+        val retrievers = mutableMapOf<String, MediaMetadataRetriever>()
+        val sourceDurations = mutableMapOf<String, Long>()
+        val cachedBitmaps = mutableMapOf<String, Bitmap>()
+        var lastVideoBitmap: Bitmap? = null
+        var lastSampleKey = ""
 
         var muxerStarted = false
         var videoTrackIndex = -1
         var audioTrackIndex = -1
 
         try {
-            // Prepare visual source
-            val isVideoSource = scene.isImported && !scene.videoUri.isNullOrBlank()
-            var sourceDurationMs = 15_000L
-            if (isVideoSource) {
-                retriever = MediaMetadataRetriever().apply { setDataSource(scene.videoUri) }
-                sourceDurationMs = retriever
-                    .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                    ?.toLongOrNull()
-                    ?.coerceAtLeast(1_000L) ?: 15_000L
-            } else {
-                bundledBitmap = renderer.decodeSceneBitmap(scene, width, height)
-            }
-
-            // Prepare video encoder
             val videoFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, resolution.bitRate)
+                setInteger(MediaFormat.KEY_BIT_RATE, if (fps >= 60) (resolution.bitRate * 1.4).toInt() else resolution.bitRate)
                 setInteger(MediaFormat.KEY_FRAME_RATE, fps)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
             }
@@ -145,22 +138,24 @@ class VideoExportEngine(private val context: Context) {
             inputSurface = videoEncoder.createInputSurface()
             videoEncoder.start()
 
-            // Prepare audio track (either synthesized ambient AAC or compatible custom audio)
-            val useCustomAudio = project.ambientSound == AmbientSound.CUSTOM &&
-                !project.customAudioUri.isNullOrBlank() &&
-                File(project.customAudioUri).exists()
+            // Prepare audio track
+            val audioCfg = project.audioConfig
+            val hasCustomAudio = !audioCfg.muted &&
+                audioCfg.sound == AmbientSound.CUSTOM &&
+                !audioCfg.customAudioUri.isNullOrBlank() &&
+                File(audioCfg.customAudioUri).exists()
 
-            val useAmbientAudio = project.ambientSound != AmbientSound.NONE &&
-                project.ambientSound != AmbientSound.CUSTOM
+            val hasAmbientAudio = !audioCfg.muted &&
+                audioCfg.sound != AmbientSound.NONE &&
+                audioCfg.sound != AmbientSound.CUSTOM
 
             var customAudioTrackIdx = -1
-            if (useCustomAudio) {
+            if (hasCustomAudio) {
                 runCatching {
-                    val ex = MediaExtractor().apply { setDataSource(project.customAudioUri!!) }
+                    val ex = MediaExtractor().apply { setDataSource(audioCfg.customAudioUri!!) }
                     for (i in 0 until ex.trackCount) {
                         val fmt = ex.getTrackFormat(i)
-                        val mime = fmt.getString(MediaFormat.KEY_MIME) ?: ""
-                        if (mime.startsWith("audio/mp4a-latm")) {
+                        if ((fmt.getString(MediaFormat.KEY_MIME) ?: "").startsWith("audio/mp4a-latm")) {
                             ex.selectTrack(i)
                             customAudioTrackIdx = i
                             customExtractor = ex
@@ -171,7 +166,7 @@ class VideoExportEngine(private val context: Context) {
                 }
             }
 
-            val encodeAmbientAac = useAmbientAudio && customExtractor == null
+            val encodeAmbientAac = hasAmbientAudio && customExtractor == null
             if (encodeAmbientAac) {
                 runCatching {
                     val audioFormat = MediaFormat.createAudioFormat(
@@ -192,59 +187,74 @@ class VideoExportEngine(private val context: Context) {
 
             muxer = MediaMuxer(outputFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             val bufferInfo = MediaCodec.BufferInfo()
-
-            // Render & feed all video frames
-            // Track whether we expect an audio track in the muxer before starting
             val expectAudioTrack = (customExtractor != null) || (audioEncoder != null)
 
-            // Wait for audio format first if encoding ambient audio so muxer starts cleanly
             var pcmSamples: ShortArray? = null
             var pcmOffset = 0
             if (encodeAmbientAac && audioEncoder != null) {
-                onProgress(0.06f, "Synthesizing ambient sound…")
+                onProgress(0.06f, "Mixing ambient audio with fades…")
                 pcmSamples = AmbientAudioGenerator.generatePcm(
-                    project.ambientSound,
-                    durationSec.toFloat(),
-                    project.audioVolume
+                    sound = audioCfg.sound,
+                    durationSec = durationSec.toFloat(),
+                    volume = audioCfg.volume,
+                    fadeInMs = audioCfg.fadeInMs,
+                    fadeOutMs = audioCfg.fadeOutMs,
+                    muted = audioCfg.muted
                 )
             }
 
-            // If custom AAC audio is available, add its track ahead of start
             customExtractor?.let { ex ->
                 audioTrackIndex = muxer.addTrack(ex.getTrackFormat(customAudioTrackIdx))
             }
 
-            val trimStart = project.trimStartMs.coerceIn(0L, max(0L, sourceDurationMs - 500L))
-            val trimEnd = project.trimEndMs.coerceIn(trimStart + 500L, sourceDurationMs)
-            val trimLen = max(500L, trimEnd - trimStart)
-            var lastVideoBitmap: Bitmap? = null
-            var lastFrameSampleBucket = -1L
+            val sceneMap = scenes.associateBy { it.id }
 
             for (frameIdx in 0 until totalFrames) {
                 coroutineContext.ensureActive()
-                val timeSec = frameIdx.toFloat() / fps
+                val timeMs = (frameIdx * 1000L) / fps
+                val activeClip: VideoTimelineClip? = TimelineOperations.activeVideoClipAt(project, timeMs)
+                val bgId = activeClip?.backgroundId ?: project.backgroundId
+                val scene = sceneMap[bgId] ?: scenes.first()
 
-                // Decode imported video frame efficiently (cache at ~10 fps to stay fast & low-RAM)
-                val frameBg: Bitmap? = if (isVideoSource && retriever != null) {
-                    val speedAdjustedMs = (timeSec * 1000f * project.videoSpeed).toLong()
-                    val posMs = trimStart + (speedAdjustedMs % trimLen)
-                    val bucket = posMs / 100L
-                    if (bucket != lastFrameSampleBucket || lastVideoBitmap == null) {
-                        val nextBmp = runCatching {
-                            retriever.getFrameAtTime(posMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                        }.getOrNull()
-                        if (nextBmp != null) {
-                            lastVideoBitmap?.recycle()
-                            lastVideoBitmap = nextBmp
-                            lastFrameSampleBucket = bucket
+                val frameBitmap: Bitmap? = when {
+                    scene.isImported && !scene.videoUri.isNullOrBlank() && File(scene.videoUri).exists() -> {
+                        decodeVideoClipFrame(
+                            key = scene.id,
+                            retriever = retrievers.getOrPut(scene.id) {
+                                MediaMetadataRetriever().apply { setDataSource(scene.videoUri) }
+                            },
+                            sourceDurations = sourceDurations,
+                            clip = activeClip,
+                            timeMs = timeMs,
+                            lastKey = lastSampleKey,
+                            onNewKey = { lastSampleKey = it },
+                            lastBitmap = lastVideoBitmap,
+                            onNewBitmap = { lastVideoBitmap = it }
+                        )
+                    }
+                    scene.rawVideoRes != null -> {
+                        decodeRawVideoClipFrame(
+                            key = scene.id,
+                            rawRes = scene.rawVideoRes,
+                            retrievers = retrievers,
+                            sourceDurations = sourceDurations,
+                            clip = activeClip,
+                            timeMs = timeMs,
+                            lastKey = lastSampleKey,
+                            onNewKey = { lastSampleKey = it },
+                            lastBitmap = lastVideoBitmap,
+                            onNewBitmap = { lastVideoBitmap = it }
+                        )
+                    }
+                    scene.drawableRes != null -> {
+                        cachedBitmaps.getOrPut(scene.id) {
+                            renderer.decodeSceneBitmap(scene, width, height)
+                                ?: Bitmap.createBitmap(1, 1, Bitmap.Config.RGB_565)
                         }
                     }
-                    lastVideoBitmap
-                } else {
-                    bundledBitmap
+                    else -> null
                 }
 
-                // Draw frame on MediaCodec input surface
                 val canvas: Canvas = inputSurface.lockCanvas(null)
                 try {
                     renderer.renderFrame(
@@ -252,16 +262,15 @@ class VideoExportEngine(private val context: Context) {
                         width = width,
                         height = height,
                         project = project,
+                        activeClip = activeClip,
                         scene = scene,
-                        bgBitmap = frameBg,
-                        timeSec = timeSec,
-                        totalDurationSec = durationSec.toFloat()
+                        bgBitmap = frameBitmap,
+                        timeMs = timeMs
                     )
                 } finally {
                     inputSurface.unlockCanvasAndPost(canvas)
                 }
 
-                // Drain encoded video packets
                 drainEncoder(
                     encoder = videoEncoder,
                     bufferInfo = bufferInfo,
@@ -282,7 +291,6 @@ class VideoExportEngine(private val context: Context) {
                     }
                 )
 
-                // Interleave ambient audio encoding once started or while discovering format
                 if (audioEncoder != null && pcmSamples != null && pcmOffset < pcmSamples.size) {
                     val inIdx = audioEncoder.dequeueInputBuffer(0)
                     if (inIdx >= 0) {
@@ -290,9 +298,7 @@ class VideoExportEngine(private val context: Context) {
                         if (inBuf != null) {
                             inBuf.clear()
                             val chunkSamples = min(inBuf.remaining() / 2, pcmSamples.size - pcmOffset)
-                            for (s in 0 until chunkSamples) {
-                                inBuf.putShort(pcmSamples[pcmOffset + s])
-                            }
+                            for (s in 0 until chunkSamples) inBuf.putShort(pcmSamples[pcmOffset + s])
                             val ptsUs = (pcmOffset.toLong() * 1_000_000L) / AmbientAudioGenerator.SAMPLE_RATE
                             audioEncoder.queueInputBuffer(inIdx, 0, chunkSamples * 2, ptsUs, 0)
                             pcmOffset += chunkSamples
@@ -325,8 +331,7 @@ class VideoExportEngine(private val context: Context) {
                 }
             }
 
-            // Signal EOS on video encoder
-            onProgress(0.90f, "Finalizing MP4 video…")
+            onProgress(0.90f, "Finalizing MP4 container…")
             videoEncoder.signalEndOfInputStream()
             drainEncoder(
                 encoder = videoEncoder,
@@ -348,7 +353,6 @@ class VideoExportEngine(private val context: Context) {
                 }
             )
 
-            // Finish remaining ambient AAC samples
             if (audioEncoder != null && pcmSamples != null) {
                 while (pcmOffset < pcmSamples.size) {
                     val inIdx = audioEncoder.dequeueInputBuffer(5_000)
@@ -356,9 +360,7 @@ class VideoExportEngine(private val context: Context) {
                         val inBuf = audioEncoder.getInputBuffer(inIdx) ?: break
                         inBuf.clear()
                         val chunkSamples = min(inBuf.remaining() / 2, pcmSamples.size - pcmOffset)
-                        for (s in 0 until chunkSamples) {
-                            inBuf.putShort(pcmSamples[pcmOffset + s])
-                        }
+                        for (s in 0 until chunkSamples) inBuf.putShort(pcmSamples[pcmOffset + s])
                         val ptsUs = (pcmOffset.toLong() * 1_000_000L) / AmbientAudioGenerator.SAMPLE_RATE
                         audioEncoder.queueInputBuffer(inIdx, 0, chunkSamples * 2, ptsUs, 0)
                         pcmOffset += chunkSamples
@@ -409,40 +411,102 @@ class VideoExportEngine(private val context: Context) {
                 )
             }
 
-            // Copy custom AAC audio samples trimmed to duration
             if (customExtractor != null && muxerStarted && audioTrackIndex != -1) {
-                onProgress(0.94f, "Mixing custom audio track…")
-                val maxAudioUs = durationSec * 1_000_000L
+                onProgress(0.94f, "Muxing custom audio track…")
+                val trimStartUs = audioCfg.trimStartMs * 1000L
+                val maxEndUs = min(durationSec * 1_000_000L, audioCfg.trimEndMs * 1000L)
+                if (trimStartUs > 0L) {
+                    customExtractor.seekTo(trimStartUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+                }
                 val buf = ByteBuffer.allocate(64 * 1024)
                 val info = MediaCodec.BufferInfo()
                 while (true) {
                     info.offset = 0
                     info.size = customExtractor.readSampleData(buf, 0)
                     if (info.size < 0) break
-                    val sampleTime = customExtractor.sampleTime
-                    if (sampleTime > maxAudioUs) break
-                    info.presentationTimeUs = sampleTime
+                    val st = customExtractor.sampleTime
+                    if (st > maxEndUs) break
+                    info.presentationTimeUs = (st - trimStartUs).coerceAtLeast(0L)
                     info.flags = customExtractor.sampleFlags
                     muxer.writeSampleData(audioTrackIndex, buf, info)
                     customExtractor.advance()
                 }
             }
-
-            // Keep frameDurationUs referenced cleanly for future timestamp checks
-            if (frameDurationUs <= 0L) error("Invalid FPS")
-            lastVideoBitmap?.recycle()
         } finally {
-            runCatching { bundledBitmap?.recycle() }
-            runCatching { retriever?.release() }
+            runCatching { lastVideoBitmap?.recycle() }
+            cachedBitmaps.values.forEach { runCatching { it.recycle() } }
+            retrievers.values.forEach { runCatching { it.release() } }
             runCatching { customExtractor?.release() }
             runCatching { inputSurface?.release() }
             runCatching { videoEncoder?.stop(); videoEncoder?.release() }
             runCatching { audioEncoder?.stop(); audioEncoder?.release() }
-            if (muxerStarted) {
-                runCatching { muxer?.stop() }
-            }
+            if (muxerStarted) runCatching { muxer?.stop() }
             runCatching { muxer?.release() }
         }
+    }
+
+    private fun decodeRawVideoClipFrame(
+        key: String,
+        rawRes: Int,
+        retrievers: MutableMap<String, MediaMetadataRetriever>,
+        sourceDurations: MutableMap<String, Long>,
+        clip: VideoTimelineClip?,
+        timeMs: Long,
+        lastKey: String,
+        onNewKey: (String) -> Unit,
+        lastBitmap: Bitmap?,
+        onNewBitmap: (Bitmap) -> Unit
+    ): Bitmap? {
+        val retriever = retrievers.getOrPut(key) {
+            MediaMetadataRetriever().apply {
+                val afd = context.resources.openRawResourceFd(rawRes)
+                try {
+                    setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                } finally {
+                    afd.close()
+                }
+            }
+        }
+        return decodeVideoClipFrame(key, retriever, sourceDurations, clip, timeMs, lastKey, onNewKey, lastBitmap, onNewBitmap)
+    }
+
+    private fun decodeVideoClipFrame(
+        key: String,
+        retriever: MediaMetadataRetriever,
+        sourceDurations: MutableMap<String, Long>,
+        clip: VideoTimelineClip?,
+        timeMs: Long,
+        lastKey: String,
+        onNewKey: (String) -> Unit,
+        lastBitmap: Bitmap?,
+        onNewBitmap: (Bitmap) -> Unit
+    ): Bitmap? {
+        val srcDur = sourceDurations.getOrPut(key) {
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull()?.coerceAtLeast(1_000L) ?: 6_000L
+        }
+        val trimStart = (clip?.sourceTrimStartMs ?: 0L).coerceIn(0L, max(0L, srcDur - 400L))
+        val trimEnd = (clip?.sourceTrimEndMs ?: srcDur).coerceIn(trimStart + 400L, srcDur)
+        val trimLen = max(400L, trimEnd - trimStart)
+        val speed = clip?.speed ?: 1.0f
+        val localMs = (timeMs - (clip?.startMs ?: 0L)).coerceAtLeast(0L)
+        val speedAdjusted = (localMs * speed).toLong()
+        val posMs = if (clip?.loop != false) trimStart + (speedAdjusted % trimLen)
+        else (trimStart + speedAdjusted).coerceAtMost(trimEnd)
+
+        val sampleKey = "${key}_${posMs / 90L}"
+        if (sampleKey != lastKey || lastBitmap == null) {
+            val next = runCatching {
+                retriever.getFrameAtTime(posMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            }.getOrNull()
+            if (next != null) {
+                lastBitmap?.recycle()
+                onNewBitmap(next)
+                onNewKey(sampleKey)
+                return next
+            }
+        }
+        return lastBitmap
     }
 
     private fun drainEncoder(
@@ -466,9 +530,7 @@ class VideoExportEngine(private val context: Context) {
                 outIdx >= 0 -> {
                     val encodedData = encoder.getOutputBuffer(outIdx)
                     if (encodedData != null) {
-                        if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
-                            bufferInfo.size = 0
-                        }
+                        if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) bufferInfo.size = 0
                         if (bufferInfo.size != 0) {
                             encodedData.position(bufferInfo.offset)
                             encodedData.limit(bufferInfo.offset + bufferInfo.size)
@@ -476,9 +538,7 @@ class VideoExportEngine(private val context: Context) {
                         }
                     }
                     encoder.releaseOutputBuffer(outIdx, false)
-                    if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                        return
-                    }
+                    if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) return
                 }
             }
         }

@@ -3,7 +3,6 @@ package com.example.ui.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,11 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -54,25 +49,19 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.ExportState
 import com.example.data.model.SavedVideo
 import com.example.ui.theme.ChampagneGold
-import com.example.ui.theme.DeepEmeraldBlack
-import com.example.ui.theme.EmeraldBorder
-import com.example.ui.theme.EmeraldSurface
-import com.example.ui.theme.EmeraldSurfaceElevated
+import com.example.ui.theme.EmeraldAccent
 import com.example.ui.theme.ErrorCoral
-import com.example.ui.theme.GoldContainer
-import com.example.ui.theme.IvoryText
-import com.example.ui.theme.ObsidianNight
-import com.example.ui.theme.SageMuted
 import com.example.ui.theme.SoftGold
-import com.example.ui.theme.SuccessEmerald
+import com.example.ui.theme.StudioDivider
+import com.example.ui.theme.StudioPanel
+import com.example.ui.theme.StudioPanelElevated
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
 import com.example.video.MediaExporterHelper
 import com.example.video.ShareTarget
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
- * Full-screen atmospheric obsidian-emerald gradient backdrop with subtle geometric Islamic star watermark.
+ * Clean, minimal near-black studio surface background (replaces decorative star gradients).
  */
 @Composable
 fun NoorAtmosphereBackground(
@@ -82,89 +71,25 @@ fun NoorAtmosphereBackground(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        DeepEmeraldBlack,
-                        ObsidianNight,
-                        Color(0xFF04140E)
-                    )
-                )
-            )
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            // Subtle radial champagne glow at top-right
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        ChampagneGold.copy(alpha = 0.08f),
-                        Color.Transparent
-                    ),
-                    center = Offset(size.width * 0.85f, size.height * 0.08f),
-                    radius = size.width * 0.85f
-                ),
-                center = Offset(size.width * 0.85f, size.height * 0.08f),
-                radius = size.width * 0.85f
-            )
-            // Faint decorative 8-point Islamic geometric star motif top corner
-            val center = Offset(size.width * 0.92f, size.height * 0.06f)
-            val outerR = size.width * 0.24f
-            val innerR = outerR * 0.56f
-            val starPath = Path()
-            for (i in 0 until 16) {
-                val angle = (i * PI / 8.0)
-                val r = if (i % 2 == 0) outerR else innerR
-                val x = center.x + (r * cos(angle)).toFloat()
-                val y = center.y + (r * sin(angle)).toFloat()
-                if (i == 0) starPath.moveTo(x, y) else starPath.lineTo(x, y)
-            }
-            starPath.close()
-            drawPath(
-                path = starPath,
-                color = ChampagneGold.copy(alpha = 0.06f),
-                style = Stroke(width = 1.4.dp.toPx())
-            )
-        }
         content()
     }
 }
 
 @Composable
-fun GoldOrnamentalDivider(
+fun StudioHairlineDivider(
     modifier: Modifier = Modifier,
-    width: Dp = 120.dp,
-    color: Color = ChampagneGold
+    width: Dp = 44.dp,
+    color: Color = ChampagneGold.copy(alpha = 0.7f)
 ) {
-    Canvas(
+    Box(
         modifier = modifier
             .width(width)
-            .height(12.dp)
-    ) {
-        val midY = size.height / 2f
-        val midX = size.width / 2f
-        val gap = 9.dp.toPx()
-        drawLine(
-            color = color.copy(alpha = 0.65f),
-            start = Offset(0f, midY),
-            end = Offset(midX - gap, midY),
-            strokeWidth = 1.dp.toPx()
-        )
-        drawLine(
-            color = color.copy(alpha = 0.65f),
-            start = Offset(midX + gap, midY),
-            end = Offset(size.width, midY),
-            strokeWidth = 1.dp.toPx()
-        )
-        val r = 4.dp.toPx()
-        val diamond = Path().apply {
-            moveTo(midX, midY - r)
-            lineTo(midX + r, midY)
-            lineTo(midX, midY + r)
-            lineTo(midX - r, midY)
-            close()
-        }
-        drawPath(diamond, color = color)
-    }
+            .height(1.5.dp)
+            .clip(RoundedCornerShape(1.dp))
+            .background(color)
+    )
 }
 
 @Composable
@@ -185,41 +110,41 @@ fun NoorEmptyState(
     ) {
         Box(
             modifier = Modifier
-                .size(72.dp)
+                .size(64.dp)
                 .clip(CircleShape)
-                .background(GoldContainer.copy(alpha = 0.85f)),
+                .background(StudioPanelElevated),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = title,
-                tint = ChampagneGold,
-                modifier = Modifier.size(34.dp)
+                tint = EmeraldAccent,
+                modifier = Modifier.size(30.dp)
             )
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
-            color = IvoryText,
+            color = TextPrimary,
             textAlign = TextAlign.Center
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             text = subtitle,
             style = MaterialTheme.typography.bodyMedium,
-            color = SageMuted,
+            color = TextSecondary,
             textAlign = TextAlign.Center
         )
         if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(20.dp))
             Button(
                 onClick = onAction,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = ChampagneGold,
-                    contentColor = ObsidianNight
+                    containerColor = EmeraldAccent,
+                    contentColor = Color(0xFF04130D)
                 ),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.height(48.dp)
             ) {
                 Text(actionLabel, fontWeight = FontWeight.SemiBold)
@@ -232,6 +157,7 @@ fun NoorEmptyState(
 fun ExportProgressDialog(
     state: ExportState,
     onCancel: () -> Unit,
+    onRetry: () -> Unit,
     onDismiss: () -> Unit,
     onSaveGallery: (SavedVideo) -> Unit,
     onShare: (SavedVideo, ShareTarget) -> Unit,
@@ -240,18 +166,16 @@ fun ExportProgressDialog(
     if (state is ExportState.Idle) return
 
     Dialog(
-        onDismissRequest = {
-            if (state !is ExportState.Exporting) onDismiss()
-        },
+        onDismissRequest = { if (state !is ExportState.Exporting) onDismiss() },
         properties = DialogProperties(
             dismissOnBackPress = state !is ExportState.Exporting,
             dismissOnClickOutside = state !is ExportState.Exporting
         )
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = EmeraldSurface,
-            border = BorderStroke(1.dp, EmeraldBorder),
+            shape = RoundedCornerShape(20.dp),
+            color = StudioPanel,
+            border = BorderStroke(1.dp, StudioDivider),
             tonalElevation = 8.dp
         ) {
             when (state) {
@@ -268,26 +192,26 @@ fun ExportProgressDialog(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "Rendering MP4 Video",
+                            text = "Exporting MP4",
                             style = MaterialTheme.typography.titleLarge,
-                            color = IvoryText
+                            color = TextPrimary
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
                             text = state.statusMessage,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SageMuted,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
                             textAlign = TextAlign.Center
                         )
-                        Spacer(Modifier.height(20.dp))
+                        Spacer(Modifier.height(18.dp))
                         LinearProgressIndicator(
                             progress = { animProgress },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(4.dp)),
-                            color = ChampagneGold,
-                            trackColor = EmeraldSurfaceElevated
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp)),
+                            color = EmeraldAccent,
+                            trackColor = StudioPanelElevated
                         )
                         Spacer(Modifier.height(10.dp))
                         Text(
@@ -298,12 +222,13 @@ fun ExportProgressDialog(
                         Spacer(Modifier.height(18.dp))
                         OutlinedButton(
                             onClick = onCancel,
-                            border = BorderStroke(1.dp, EmeraldBorder),
+                            border = BorderStroke(1.dp, StudioDivider),
+                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .height(48.dp)
                                 .testTag("cancel_export_button")
                         ) {
-                            Text("Cancel Export", color = SageMuted)
+                            Text("Cancel", color = TextSecondary)
                         }
                     }
                 }
@@ -313,7 +238,7 @@ fun ExportProgressDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(24.dp),
+                            .padding(22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Row(
@@ -321,44 +246,44 @@ fun ExportProgressDialog(
                             horizontalArrangement = Arrangement.End
                         ) {
                             IconButton(onClick = onDismiss) {
-                                Icon(Icons.Filled.Close, contentDescription = "Close", tint = SageMuted)
+                                Icon(Icons.Filled.Close, contentDescription = "Close", tint = TextSecondary)
                             }
                         }
                         Box(
                             modifier = Modifier
-                                .size(64.dp)
+                                .size(58.dp)
                                 .clip(CircleShape)
-                                .background(SuccessEmerald.copy(alpha = 0.16f)),
+                                .background(EmeraldAccent.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.CheckCircle,
-                                contentDescription = "Success",
-                                tint = SuccessEmerald,
-                                modifier = Modifier.size(38.dp)
+                                contentDescription = "Export complete",
+                                tint = EmeraldAccent,
+                                modifier = Modifier.size(34.dp)
                             )
                         }
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(12.dp))
                         Text(
-                            text = "Video Ready",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = IvoryText
+                            text = "Export Complete",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = TextPrimary
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "${video.width}×${video.height} • ${video.durationSeconds}s • ${MediaExporterHelper.formatFileSize(video.fileSizeBytes)}",
+                            text = "${video.width}×${video.height} • ${video.fps} FPS • ${video.durationSeconds}s • ${MediaExporterHelper.formatFileSize(video.fileSizeBytes)}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = SoftGold
+                            color = TextSecondary
                         )
                         Spacer(Modifier.height(18.dp))
 
                         Button(
                             onClick = { onShare(video, ShareTarget.SYSTEM) },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = ChampagneGold,
-                                contentColor = ObsidianNight
+                                containerColor = EmeraldAccent,
+                                contentColor = Color(0xFF04130D)
                             ),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
@@ -369,7 +294,7 @@ fun ExportProgressDialog(
                             Text("Share Video", fontWeight = FontWeight.SemiBold)
                         }
 
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(8.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -379,35 +304,35 @@ fun ExportProgressDialog(
                             ShareChip("Shorts", Modifier.weight(1f)) { onShare(video, ShareTarget.YOUTUBE) }
                         }
 
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(10.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OutlinedButton(
                                 onClick = { onSaveGallery(video) },
-                                border = BorderStroke(1.dp, EmeraldBorder),
-                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, StudioDivider),
+                                shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
                             ) {
-                                Icon(Icons.Outlined.Download, contentDescription = null, tint = ChampagneGold, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Outlined.Download, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Gallery", color = IvoryText)
+                                Text("Gallery", color = TextPrimary)
                             }
                             OutlinedButton(
                                 onClick = {
                                     onDismiss()
                                     onViewSaved()
                                 },
-                                border = BorderStroke(1.dp, EmeraldBorder),
-                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, StudioDivider),
+                                shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
                             ) {
-                                Text("Saved Videos", color = IvoryText)
+                                Text("My Videos", color = TextPrimary)
                             }
                         }
                     }
@@ -424,31 +349,49 @@ fun ExportProgressDialog(
                             imageVector = Icons.Filled.ErrorOutline,
                             contentDescription = "Export error",
                             tint = ErrorCoral,
-                            modifier = Modifier.size(44.dp)
+                            modifier = Modifier.size(40.dp)
                         )
                         Spacer(Modifier.height(12.dp))
                         Text(
                             text = "Export Failed",
                             style = MaterialTheme.typography.titleLarge,
-                            color = IvoryText
+                            color = TextPrimary
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
                             text = state.message,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SageMuted,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
                             textAlign = TextAlign.Center
                         )
                         Spacer(Modifier.height(18.dp))
-                        Button(
-                            onClick = onDismiss,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ChampagneGold,
-                                contentColor = ObsidianNight
-                            ),
-                            modifier = Modifier.height(48.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Close", fontWeight = FontWeight.SemiBold)
+                            OutlinedButton(
+                                onClick = onDismiss,
+                                border = BorderStroke(1.dp, StudioDivider),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                            ) {
+                                Text("Close", color = TextSecondary)
+                            }
+                            Button(
+                                onClick = onRetry,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = EmeraldAccent,
+                                    contentColor = Color(0xFF04130D)
+                                ),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                            ) {
+                                Text("Retry", fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }
@@ -463,13 +406,13 @@ fun ExportProgressDialog(
 private fun ShareChip(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = EmeraldSurfaceElevated,
-        border = BorderStroke(1.dp, EmeraldBorder),
+        shape = RoundedCornerShape(8.dp),
+        color = StudioPanelElevated,
+        border = BorderStroke(1.dp, StudioDivider),
         modifier = modifier.height(48.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = SoftGold)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = TextPrimary)
         }
     }
 }

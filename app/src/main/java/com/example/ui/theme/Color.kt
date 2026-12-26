@@ -2,35 +2,49 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Core Obsidian-Emerald & Champagne Gold Islamic Palette
-val ObsidianNight = Color(0xFF050A08)
-val DeepEmeraldBlack = Color(0xFF061E16)
-val EmeraldSurface = Color(0xFF0B241B)
-val EmeraldSurfaceElevated = Color(0xFF103025)
-val EmeraldSurfaceHighest = Color(0xFF173D30)
-val EmeraldBorder = Color(0xFF214D3D)
+// === CapCut-Style Professional Dark Studio Palette ===
+val StudioBlack = Color(0xFF0B0C0E)
+val StudioBg = Color(0xFF101215)
+val StudioPanel = Color(0xFF171A1F)
+val StudioPanelElevated = Color(0xFF1F2329)
+val StudioPanelHighest = Color(0xFF282D35)
+val StudioDivider = Color(0xFF2D333D)
 
-val ChampagneGold = Color(0xFFE3BE6A)
-val AntiqueGold = Color(0xFFC59B42)
-val SoftGold = Color(0xFFF3D998)
-val GoldContainer = Color(0xFF332911)
-val GoldContainerSubtle = Color(0xFF241E0E)
+// Optional Emerald Night Theme tint
+val EmeraldNightBg = Color(0xFF080F0C)
+val EmeraldNightPanel = Color(0xFF0F1A15)
+val EmeraldNightElevated = Color(0xFF16241E)
+val EmeraldNightBorder = Color(0xFF22372E)
 
-val IvoryText = Color(0xFFF6F2E7)
-val SageMuted = Color(0xFF9EB5A8)
-val SageDim = Color(0xFF6B8577)
+// Typography Neutrals
+val TextPrimary = Color(0xFFF4F6F8)
+val TextSecondary = Color(0xFF9AA3AF)
+val TextTertiary = Color(0xFF6A7380)
 
-val RichTealAccent = Color(0xFF2E8B6E)
-val SuccessEmerald = Color(0xFF34B37E)
-val ErrorCoral = Color(0xFFE57373)
-val ErrorContainerDark = Color(0xFF3E1818)
-val AmberBadge = Color(0xFFE6A93B)
+// Restrained Accents
+val EmeraldAccent = Color(0xFF1FA276)
+val EmeraldMuted = Color(0xFF143C2F)
+val ChampagneGold = Color(0xFFD4B268)
+val SoftGold = Color(0xFFE8CE8E)
+val GoldContainer = Color(0xFF2A2416)
 
-// Canvas text color presets for Video Editor
-val EditorColorWhite = Color(0xFFFFFFFF)
-val EditorColorGold = Color(0xFFE9C46A)
-val EditorColorIvory = Color(0xFFFDF6E3)
-val EditorColorEmeraldMint = Color(0xFFA7E3C6)
-val EditorColorSkySoft = Color(0xFFB8DCFA)
-val EditorColorWarmPeach = Color(0xFFFFD6A5)
-val EditorColorBlack = Color(0xFF0A0F0D)
+// Legacy aliases kept for smooth reuse across components
+val ObsidianNight = StudioBlack
+val DeepEmeraldBlack = StudioBg
+val EmeraldSurface = StudioPanel
+val EmeraldSurfaceElevated = StudioPanelElevated
+val EmeraldSurfaceHighest = StudioPanelHighest
+val EmeraldBorder = StudioDivider
+val IvoryText = TextPrimary
+val SageMuted = TextSecondary
+val SuccessEmerald = EmeraldAccent
+val ErrorCoral = Color(0xFFE06C75)
+val ErrorContainerDark = Color(0xFF36191D)
+
+// Timeline Track Colors (refined, subdued, professional)
+val TrackVideoColor = Color(0xFF254E41)
+val TrackArabicColor = Color(0xFF4A3D22)
+val TrackUrduColor = Color(0xFF253C4D)
+val TrackEnglishColor = Color(0xFF303542)
+val TrackCustomTextColor = Color(0xFF3A2D42)
+val TrackAudioColor = Color(0xFF1D4347)
